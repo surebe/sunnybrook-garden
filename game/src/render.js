@@ -276,7 +276,10 @@ export function createRenderer(canvas) {
       const img = SPRITES.farmer;
       const h = 126;
       const w = (h * img.naturalWidth) / img.naturalHeight;
+      ctx.save();
+      if (player.facing > 0) ctx.scale(-1, 1);
       ctx.drawImage(img, -w / 2, 24 - h, w, h);
+      ctx.restore();
     } else {
       // Fallback gardener: overalls, face, straw hat, watering can in hand.
       ctx.fillStyle = '#3e6b34';
@@ -300,13 +303,20 @@ export function createRenderer(canvas) {
       ctx.fill();
     }
     if (player.watering > 0) {
-      ctx.fillStyle = 'rgba(90, 170, 255, 0.85)';
-      for (let i = 0; i < 5; i += 1) {
-        const t = i / 4;
-        const dx = player.facing * (26 + t * 22);
-        const dy = -2 + t * t * 26;
+      ctx.fillStyle = 'rgba(110, 185, 255, 0.9)';
+      for (let i = 0; i < 14; i += 1) {
+        const t = i / 13;
+        const dx = player.facing * (22 + t * 30);
+        const dy = -28 + Math.pow(t, 1.6) * 48;
         ctx.beginPath();
-        ctx.arc(dx, dy, 2.2, 0, Math.PI * 2);
+        ctx.arc(dx, dy, 2.4 - t * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 4; i += 1) {
+        const dx = player.facing * (50 + (i - 1.5) * 4);
+        const dy = 19 - (i % 2) * 3;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 1.6, 0, Math.PI * 2);
         ctx.fill();
       }
     }
