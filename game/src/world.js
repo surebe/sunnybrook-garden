@@ -1,8 +1,9 @@
 // Sunnybrook Garden — simulation rules: beds, tools, weather, the day roll.
 
 import {
-  CAN_CAPACITY, CROPS, ENERGY_COSTS, GOAL_COINS, GOAL_DAY, GREENHOUSE_BEDS,
-  PEST_CHANCE, PLAYER_START, RAIN_CHANCE, SEASONS, STAGE_NAMES, WEED_CHANCE,
+  BED_QUADS, CAN_CAPACITY, CROPS, ENERGY_COSTS, GOAL_COINS, GOAL_DAY,
+  GREENHOUSE_BEDS, PEST_CHANCE, PLAYER_START, RAIN_CHANCE, SEASONS,
+  STAGE_NAMES, WALK, WEED_CHANCE,
 } from './config.js';
 import {
   createGameState, ensureContracts, initBeds, seasonForDay,
@@ -43,6 +44,84 @@ export function bedAt(state, index) {
   if (!state || !Array.isArray(state.beds)) return null;
   if (index < 0 || index >= state.beds.length) return null;
   return state.beds[index];
+}
+
+/** Ray-casting point-in-polygon — the same test the click handler uses. */
+function pointInPolygon(x, y, quad) {
+  let inside = false;
+  for (let i = 0, j = quad.length - 1; i < quad.length; j = i, i += 1) {
+    const xi = quad[i][0];
+    const yi = quad[i][1];
+    const xj = quad[j][0];
+    const yj = quad[j][1];
+    const crosses = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+/** True when the point lands on any bed — soil and vegetables alike. */
+export function pointInBed(x, y) {
+  for (const quad of BED_QUADS) {
+    if (pointInPolygon(x, y, quad)) return true;
+  }
+  return false;
+}
+
+/**
+ * Safety net: if the gardener's point somehow ended up inside a bed
+ * (a staged position, a state set from outside), push him out along
+ * the smallest penetration, to just past the nearest edge of that bed.
+ */
+function pushOutOfBeds(player) {
+  for (const quad of BED_QUADS) {
+    if (!pointInPolygon(player.x, player.y, quad)) continue;
+    let best = null;
+    for (let i = 0, j = quad.length - 1; i < quad.length; j = i, i += 1) {
+      const ax = quad[j][0];
+      const ay = quad[j][1];
+      const abx = quad[i][0] - ax;
+      const aby = quad[i][1] - ay;
+      const len2 = abx * abx + aby * aby || 1;
+      let t = ((player.x - ax) * abx + (player.y - ay) * aby) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const cx = ax + abx * t;
+      const cy = ay + aby * t;
+      const dx = cx - player.x;
+      const dy = cy - player.y;
+      const d2 = dx * dx + dy * dy;
+      if (!best || d2 < best.d2) best = { cx, cy, dx, dy, d2 };
+    }
+    if (!best) continue;
+    const d = Math.sqrt(best.d2);
+    if (d > 0.0001) {
+      player.x = best.cx + (best.dx / d) * 0.5;
+      player.y = best.cy + (best.dy / d) * 0.5;
+    } else {
+      player.y = best.cy + 0.5;
+    }
+  }
+}
+
+/**
+ * Move the gardener by (dx, dy) for one frame, keeping him off the
+ * beds. Each axis is applied on its own and cancelled when its landing
+ * point would put him on a bed, so he slides along bed edges instead
+ * of trampling the vegetables. The WALK clamp still applies, and the
+ * push-out runs last so a point set inside a bed self-corrects on the
+ * next frame — walking or watering, he never stands on a crop.
+ */
+export function movePlayer(world, dx, dy) {
+  const player = world.player;
+  if (dx !== 0) {
+    const nx = Math.max(WALK.xMin, Math.min(WALK.xMax, player.x + dx));
+    if (!pointInBed(nx, player.y)) player.x = nx;
+  }
+  if (dy !== 0) {
+    const ny = Math.max(WALK.yMin, Math.min(WALK.yMax, player.y + dy));
+    if (!pointInBed(player.x, ny)) player.y = ny;
+  }
+  pushOutOfBeds(player);
 }
 
 /** -1 for an empty bed, else 0..3 by how far the crop has grown. */

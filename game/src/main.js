@@ -1,12 +1,14 @@
 // Sunnybrook Garden — boot, the frame loop, click handling, and the
 // playtest hook. Screens: title → play ⇄ sleep / paused / win.
 
-import { CROPS, TOOLS, WALK } from './config.js';
+import { CROPS, TOOLS } from './config.js';
 import {
   buySeed, deliverContract, ensureContracts, goalReached, sellHarvest,
   setMessage,
 } from './state.js';
-import { advanceDay, applyTool, bedAt, createWorld, refillCan } from './world.js';
+import {
+  advanceDay, applyTool, bedAt, createWorld, movePlayer, refillCan,
+} from './world.js';
 import {
   ACTION_CYCLE_SEED, ACTION_DELIVER, ACTION_MENU, ACTION_PAUSE,
   ACTION_REFILL, ACTION_SELL, ACTION_SLEEP, ACTION_TOGGLE_SOUND,
@@ -249,13 +251,15 @@ function step(dt) {
   const player = world.player;
   if (dir.dx !== 0 || dir.dy !== 0) {
     const length = Math.hypot(dir.dx, dir.dy) || 1;
-    player.x += (dir.dx / length) * PLAYER_SPEED * dt;
-    player.y += (dir.dy / length) * PLAYER_SPEED * dt;
-    player.x = Math.max(WALK.xMin, Math.min(WALK.xMax, player.x));
-    player.y = Math.max(WALK.yMin, Math.min(WALK.yMax, player.y));
+    movePlayer(
+      world,
+      (dir.dx / length) * PLAYER_SPEED * dt,
+      (dir.dy / length) * PLAYER_SPEED * dt,
+    );
     if (dir.dx !== 0) player.facing = dir.dx < 0 ? -1 : 1;
     player.walking += dt;
   } else {
+    movePlayer(world, 0, 0); // no step, but still ejects him off any bed
     player.walking = 0;
   }
   player.watering = Math.max(0, player.watering - dt);
