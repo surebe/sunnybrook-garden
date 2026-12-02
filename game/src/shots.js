@@ -54,11 +54,11 @@ function stageSpring(world) {
   const state = world.state;
   state.coins = 52;
   state.earnedTotal = 18;
-  plantList(world, ['radish', 'radish', 'lettuce', 'carrot', null, null, null]);
+  plantList(world, ['radish', 'radish', 'lettuce', 'carrot', null, null]);
   sleepDays(world, 1);
   state.day = 6;
   state.weather = 'sunny';
-  for (const index of [5, 6]) {
+  for (const index of [5]) {
     const bed = bedAt(state, index);
     bed.tilled = false;
     bed.wet = false;
@@ -81,7 +81,7 @@ function stageHarvest(world) {
   const state = world.state;
   state.coins = 386;
   state.earnedTotal = 412;
-  plantList(world, ['pumpkin', 'tomato', 'sunflower', 'carrot', 'radish', 'lettuce', 'tomato']);
+  plantList(world, ['pumpkin', 'tomato', 'sunflower', 'carrot', 'radish', 'lettuce']);
   sleepDays(world, 9);
   state.day = 48;
   state.weather = 'sunny';
@@ -103,7 +103,7 @@ function stageRain(world) {
   const state = world.state;
   state.coins = 268;
   state.earnedTotal = 340;
-  plantList(world, ['carrot', 'pumpkin', 'radish', 'lettuce', 'radish', null, null]);
+  plantList(world, ['carrot', 'pumpkin', 'radish', 'lettuce', 'radish', null]);
   sleepDays(world, 4);
   state.day = 71;
   state.weather = 'rainy';
@@ -122,7 +122,7 @@ function stageCover(world) {
   const state = world.state;
   state.coins = 214;
   state.earnedTotal = 226;
-  plantList(world, ['radish', 'carrot', 'tomato', 'lettuce', 'radish', 'sunflower', 'tomato']);
+  plantList(world, ['radish', 'carrot', 'tomato', 'lettuce', 'radish', 'sunflower']);
   sleepDays(world, 5);
   state.day = 40;
   state.weather = 'sunny';
@@ -132,7 +132,6 @@ function stageCover(world) {
   setBed(world, 3, 'lettuce', 1.2, true);
   setBed(world, 4, 'radish', 0.3, true);
   setBed(world, 5, 'sunflower', 2, true);
-  setBed(world, 6, 'tomato', 6, true);
   state.harvest.radish = 4;
   state.harvest.carrot = 3;
   state.harvest.lettuce = 2;
@@ -151,8 +150,9 @@ function stageCover(world) {
 
 /** Stage one named scene on the world and report the screen to show. */
 export function stageShot(name, world) {
-  world.player.x = 430;
-  world.player.y = 500;
+  world.player.x = 470;
+  world.player.y = 445;
+  world.player.facing = 1;
   world.player.watering = 1;
   if (name === 'spring') stageSpring(world);
   else if (name === 'harvest') stageHarvest(world);

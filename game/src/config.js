@@ -3,17 +3,16 @@
 export const VIEW_WIDTH = 1280;
 export const VIEW_HEIGHT = 720;
 
-// Seven playable beds as trapezoids over the painted beds of the scene
+// Six playable beds as trapezoids over the painted beds of the scene
 // painting. Corners are [TL, TR, BR, BL]; the list runs front-to-back,
 // so bed 0 is the big bed at the bottom of the picture.
 export const BED_QUADS = [
-  [[288, 608], [498, 490], [782, 714], [322, 714]],
-  [[500, 480], [690, 445], [820, 590], [585, 560]],
-  [[688, 428], [908, 386], [1016, 478], [798, 498]],
-  [[398, 292], [540, 310], [580, 352], [448, 336]],
-  [[342, 242], [468, 252], [492, 288], [368, 280]],
-  [[478, 232], [642, 224], [668, 264], [516, 274]],
-  [[680, 234], [795, 216], [832, 258], [710, 268]],
+  [[280, 498], [495, 448], [548, 592], [330, 642]],
+  [[490, 390], [690, 350], [720, 480], [525, 505]],
+  [[640, 330], [830, 300], [855, 420], [680, 445]],
+  [[295, 235], [480, 205], [505, 290], [325, 310]],
+  [[400, 175], [545, 155], [560, 215], [420, 230]],
+  [[555, 150], [690, 140], [700, 195], [570, 205]],
 ];
 
 export const DAYS_PER_SEASON = 28;
@@ -85,11 +84,11 @@ export const WEED_CHANCE = 0.12;
 export const PEST_CHANCE = 0.08;
 
 // The painted pond on the left of the scene: clicking it refills the can.
-export const POND = { x: 55, y: 345, w: 280, h: 150 };
+export const POND = { x: 135, y: 255, w: 205, h: 145 };
 
-export const PLAYER_START = { x: 560, y: 662 };
+export const PLAYER_START = { x: 560, y: 640 };
 export const PATH_Y = 570;
 export const PATH_H = 10;
 
 // Where the gardener may walk: the dirt path along the bottom of the scene.
-export const WALK = { xMin: 120, xMax: 1150, yMin: 615, yMax: 700 };
+export const WALK = { xMin: 140, xMax: 1140, yMin: 540, yMax: 690 };

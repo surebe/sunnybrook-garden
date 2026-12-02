@@ -274,7 +274,7 @@ export function createRenderer(canvas) {
     ctx.fill();
     if (spriteOk('farmer')) {
       const img = SPRITES.farmer;
-      const h = 86;
+      const h = 126;
       const w = (h * img.naturalWidth) / img.naturalHeight;
       ctx.drawImage(img, -w / 2, 24 - h, w, h);
     } else {
