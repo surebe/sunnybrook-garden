@@ -8,16 +8,17 @@ export const VIEW_WIDTH = 1280;
 export const VIEW_HEIGHT = 720;
 
 // The garden: 4 rows x 6 columns of beds, each one plot a crop can grow in.
-// The garden IS the painting: seven beds, positioned on the painted beds
-// of the scene itself, listed front-to-back (click priority + draw order).
-export const BED_POSITIONS = [
-  { x: 367, y: 533, w: 340, h: 186 },
-  { x: 527, y: 414, w: 324, h: 239 },
-  { x: 679, y: 364, w: 293, h: 192 },
-  { x: 441, y: 288, w: 147, h: 94 },
-  { x: 368, y: 241, w: 114, h: 98 },
-  { x: 487, y: 216, w: 217, h: 109 },
-  { x: 585, y: 184, w: 216, h: 115 },
+// The garden IS the painting: seven beds, each a trapezoid fitted to one
+// of the painting's own beds (corners TL, TR, BR, BL in screen space),
+// listed front-to-back (click priority + draw order).
+export const BED_QUADS = [
+  [[325, 602], [665, 665], [760, 718], [340, 718]],
+  [[500, 480], [690, 445], [820, 590], [585, 560]],
+  [[688, 428], [908, 386], [1016, 478], [798, 498]],
+  [[398, 292], [540, 310], [580, 352], [448, 336]],
+  [[342, 242], [468, 252], [492, 288], [368, 280]],
+  [[478, 232], [642, 224], [668, 264], [516, 274]],
+  [[680, 234], [795, 216], [832, 258], [710, 268]],
 ];
 
 // One season lasts 28 days; the year is Spring, Summer, Autumn, Winter.
@@ -106,11 +107,11 @@ export const WEED_CHANCE = 0.12;
 export const PEST_CHANCE = 0.08;
 
 // The pond the can is refilled from (top strip, above the seed shop).
-export const POND = { x: 100, y: 313, w: 335, h: 234 };
+export const POND = { x: 55, y: 345, w: 280, h: 150 };
 
 // Where the gardener starts, on the path below the beds.
-export const PLAYER_START = { x: 640, y: 655 };
+export const PLAYER_START = { x: 560, y: 662 };
 // The path the gardener walks on (below the beds, above the toolbar).
 export const PATH_Y = 570;
 export const PATH_H = 10;
-export const WALK = { xMin: 140, xMax: 1140, yMin: 600, yMax: 702 };
+export const WALK = { xMin: 120, xMax: 1150, yMin: 615, yMax: 700 };

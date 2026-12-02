@@ -7,7 +7,7 @@
 // the season calendar, the overlays, the rain — is drawn in code.
 
 import {
-  BED_POSITIONS,
+  BED_QUADS,
   CROPS, CROP_ORDER, DAYS_PER_SEASON, GOAL_COINS, GOAL_DAY, POND,
   SEASONS, STAGE_NAMES, TOOLS, VIEW_WIDTH, VIEW_HEIGHT, ENERGY_MAX,
 } from './config.js';
@@ -80,12 +80,12 @@ export function clickTarget(x, y, state) {
   if (x >= MENU_BUTTON.x && x <= MENU_BUTTON.x + MENU_BUTTON.w && y >= MENU_BUTTON.y && y <= MENU_BUTTON.y + MENU_BUTTON.h) return { type: 'menu' };
   if (x >= SLEEP_BUTTON.x && x <= SLEEP_BUTTON.x + SLEEP_BUTTON.w && y >= SLEEP_BUTTON.y && y <= SLEEP_BUTTON.y + SLEEP_BUTTON.h) return { type: 'sleep' };
   if (x >= POND.x && x <= POND.x + POND.w && y >= POND.y && y <= POND.y + POND.h) return { type: 'pond' };
-  const bed = bedAtPoint(x, y);
-  if (bed) return { type: 'bed', ...bed };
   for (let i = 0; i < TOOLS.length; i += 1) {
     const r = toolRect(i);
     if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { type: 'tool', tool: TOOLS[i].id };
   }
+  const bed = bedAtPoint(x, y);
+  if (bed) return { type: 'bed', ...bed };
   if (state && state.panelOpen) {
     if (x >= SELL_BUTTON.x && x <= SELL_BUTTON.x + SELL_BUTTON.w && y >= SELL_BUTTON.y && y <= SELL_BUTTON.y + SELL_BUTTON.h) return { type: 'sell' };
     for (let i = 0; i < CROP_ORDER.length; i += 1) {
@@ -269,6 +269,14 @@ export function createRenderer(canvas) {
       ctx.restore();
       return;
     }
+    if (stage === 2 && spriteOk('growing')) {
+      const img = SPRITES.growing;
+      const h = 62;
+      const w = (h * img.naturalWidth) / img.naturalHeight;
+      ctx.drawImage(img, -w / 2, 2 - h, w, h);
+      ctx.restore();
+      return;
+    }
     ctx.strokeStyle = crop.leaf;
     ctx.fillStyle = crop.leaf;
     ctx.lineWidth = 3;
@@ -400,50 +408,66 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  /** One bed: a state overlay on one of the painting's own beds. The
-   * painted bed shows through; a soil tint says empty, a glow says ready. */
+  /** Trace a bed quad as the current path. */
+  function quadPath(pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  }
+
+  /** One bed: a state overlay fitted to one of the painting's own beds —
+   * a trapezoid tint that follows the bed's perspective, never a box. */
   function drawBed(bed, state) {
-    const pos = BED_POSITIONS[bed.index];
-    const x = pos.x + pos.w * 0.05;
-    const y = pos.y + pos.h * 0.06;
-    const BED_W = pos.w * 0.9;
-    const BED_H = pos.h * 0.8;
-    const cx = x + BED_W / 2;
-    const baseY = y + BED_H - 8;
+    const quad = BED_QUADS[bed.index];
+    const cx = (quad[0][0] + quad[1][0] + quad[2][0] + quad[3][0]) / 4;
+    const cy = (quad[0][1] + quad[1][1] + quad[2][1] + quad[3][1]) / 4;
+    // Inset the quad a touch toward its centre so tints sit inside the frame.
+    const inner = quad.map(([px, py]) => [cx + (px - cx) * 0.94, cy + (py - cy) * 0.9]);
+    bed._quad = inner;
+    const xs = quad.map((p) => p[0]);
+    const ys = quad.map((p) => p[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    const BED_W = Math.max(...xs) - x;
+    const BED_H = Math.max(...ys) - y;
+    const baseY = (quad[2][1] + quad[3][1]) / 2 - 6;
     if (isReady(bed)) {
-      ctx.fillStyle = 'rgba(255, 210, 62, 0.20)';
-      roundRect(ctx, x - 3, y - 3, BED_W + 6, BED_H + 6, 12);
+      ctx.fillStyle = 'rgba(255, 210, 62, 0.18)';
+      quadPath(inner);
       ctx.fill();
       ctx.strokeStyle = '#ffd23e';
       ctx.lineWidth = 3;
-      roundRect(ctx, x - 3, y - 3, BED_W + 6, BED_H + 6, 12);
+      quadPath(inner);
       ctx.stroke();
     }
     if (!bed.tilled) {
       ctx.fillStyle = 'rgba(43,60,26,0.45)';
-      roundRect(ctx, x, y, BED_W, BED_H, 10);
+      quadPath(inner);
       ctx.fill();
-      text('untilled', cx, y + BED_H / 2, 13, 'rgba(255,255,255,0.8)', 'center', false);
+      text('untilled', cx, cy, 13, 'rgba(255,255,255,0.8)', 'center', false);
     } else if (!bed.crop) {
       ctx.fillStyle = 'rgba(59,42,26,0.50)';
-      roundRect(ctx, x, y, BED_W, BED_H, 10);
+      quadPath(inner);
       ctx.fill();
     } else {
       ctx.fillStyle = 'rgba(59,42,26,0.20)';
-      roundRect(ctx, x, y, BED_W, BED_H, 10);
+      quadPath(inner);
       ctx.fill();
     }
     if (bed.wet && bed.tilled) {
       ctx.fillStyle = 'rgba(80,160,255,0.13)';
-      roundRect(ctx, x, y, BED_W, BED_H, 10);
+      quadPath(inner);
       ctx.fill();
     }
     if (bed.crop) {
       if (isReady(bed) && spriteOk('bedcrops')) {
         const img = SPRITES.bedcrops;
-        const w = BED_W * 0.98;
-        const h = (w * img.naturalHeight) / img.naturalWidth;
-        ctx.drawImage(img, cx - w / 2, y + BED_H - h, w, h);
+        ctx.save();
+        quadPath(bed._quad);
+        ctx.clip();
+        ctx.drawImage(img, x, y, BED_W, BED_H);
+        ctx.restore();
       } else {
         drawPlant(bed.crop, growthStage(bed), cx, baseY, BED_W / 170);
       }
@@ -483,7 +507,7 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(cx, cy + 12, 92, 26, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + 12, 80, 22, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = 'rgba(16,36,18,0.78)';
     roundRect(ctx, cx - 88, POND.y - 28, 176, 22, 8);
@@ -585,13 +609,16 @@ export function createRenderer(canvas) {
 
   /** Bottom toolbar: the five tools, the message bar and the hints. */
   function drawToolbar(state) {
-    ctx.fillStyle = 'rgba(24, 64, 32, 0.78)';
-    ctx.fillRect(0, TOOLBAR_Y - 8, VIEW_WIDTH, VIEW_HEIGHT - TOOLBAR_Y + 8);
+    // No full-width band: the painting runs to the bottom edge. The tool
+    // chips carry their own fill, and one small plate backs the text block.
+    ctx.fillStyle = 'rgba(24, 64, 32, 0.72)';
+    roundRect(ctx, 606, TOOLBAR_Y + 2, 666, 68, 8);
+    ctx.fill();
     for (let i = 0; i < TOOLS.length; i += 1) {
       const tool = TOOLS[i];
       const r = toolRect(i);
       const active = state.tool === tool.id;
-      ctx.fillStyle = active ? '#ffd23e' : 'rgba(255,255,255,0.16)';
+      ctx.fillStyle = active ? '#ffd23e' : 'rgba(16,36,18,0.55)';
       roundRect(ctx, r.x, r.y, r.w, r.h, 8);
       ctx.fill();
       text(`${tool.key}  ${tool.label}`, r.x + r.w / 2, r.y + 20, 17, active ? '#243018' : '#fffbe8', 'center');

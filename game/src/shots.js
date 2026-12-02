@@ -50,8 +50,8 @@ function sleepDays(world, days) {
  */
 export function stageShot(name, world) {
   const { state } = world;
-  world.player.x = 640;
-  world.player.y = 655;
+  world.player.x = 560;
+  world.player.y = 662;
   world.player.watering = 1;
 
   if (name === 'spring') {

@@ -4,7 +4,7 @@
 // calendar helpers; the beds themselves live in world.js.
 
 import {
-  BED_POSITIONS, CROPS, CROP_ORDER, DAYS_PER_SEASON,
+  BED_QUADS, CROPS, CROP_ORDER, DAYS_PER_SEASON,
   GOAL_COINS, GOAL_DAY, SEASONS, START_COINS, CAN_CAPACITY, ENERGY_MAX,
 } from './config.js';
 
@@ -60,7 +60,7 @@ export function createGameState() {
 
 /** Fill a fresh state's beds with empty untilled plots. */
 export function initBeds(state) {
-  state.beds = BED_POSITIONS.map((pos, index) => ({
+  state.beds = BED_QUADS.map((quad, index) => ({
     index, tilled: false, wet: false, crop: null, growth: 0, weed: false, pest: false,
   }));
 }

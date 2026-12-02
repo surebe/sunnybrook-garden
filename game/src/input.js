@@ -4,7 +4,7 @@
 // Clicking a bed (or the pond, shop and buttons) acts on it; the mouse
 // position is translated back into canvas coordinates for the renderer.
 
-import { BED_POSITIONS, CROP_ORDER, TOOLS } from './config.js';
+import { BED_QUADS, CROP_ORDER, TOOLS } from './config.js';
 
 export const ACTION_SLEEP = 1;
 export const ACTION_SELL = 2;
@@ -15,12 +15,18 @@ export const ACTION_TOGGLE_SOUND = 32;
 export const ACTION_DELIVER = 64;
 export const ACTION_MENU = 128;
 
-/** Which painted bed a canvas point falls on, or null. The positions are
+/** Which painted bed a canvas point falls on, or null. The quads are
  * listed front-to-back, so the front bed wins where they overlap. */
 export function bedAtPoint(x, y) {
-  for (let i = 0; i < BED_POSITIONS.length; i += 1) {
-    const p = BED_POSITIONS[i];
-    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return { index: i };
+  for (let i = 0; i < BED_QUADS.length; i += 1) {
+    const q = BED_QUADS[i];
+    let inside = false;
+    for (let a = 0, b = q.length - 1; a < q.length; b = a, a += 1) {
+      const [ax, ay] = q[a];
+      const [bx, by] = q[b];
+      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    }
+    if (inside) return { index: i };
   }
   return null;
 }
