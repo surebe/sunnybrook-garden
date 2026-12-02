@@ -287,7 +287,7 @@ export function createRenderer(canvas) {
       const h = 126;
       const w = (h * img.naturalWidth) / img.naturalHeight;
       ctx.save();
-      if (player.facing > 0) ctx.scale(-1, 1);
+      if (player.facing < 0) ctx.scale(-1, 1);
       ctx.drawImage(img, -w / 2, 24 - h, w, h);
       ctx.restore();
     } else {
