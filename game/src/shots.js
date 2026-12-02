@@ -151,8 +151,8 @@ function stageCover(world) {
 
 /** Stage one named scene on the world and report the screen to show. */
 export function stageShot(name, world) {
-  world.player.x = 560;
-  world.player.y = 662;
+  world.player.x = 430;
+  world.player.y = 500;
   world.player.watering = 1;
   if (name === 'spring') stageSpring(world);
   else if (name === 'harvest') stageHarvest(world);

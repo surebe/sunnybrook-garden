@@ -7,7 +7,7 @@ export const VIEW_HEIGHT = 720;
 // painting. Corners are [TL, TR, BR, BL]; the list runs front-to-back,
 // so bed 0 is the big bed at the bottom of the picture.
 export const BED_QUADS = [
-  [[308, 600], [678, 668], [782, 714], [322, 714]],
+  [[288, 608], [498, 490], [782, 714], [322, 714]],
   [[500, 480], [690, 445], [820, 590], [585, 560]],
   [[688, 428], [908, 386], [1016, 478], [798, 498]],
   [[398, 292], [540, 310], [580, 352], [448, 336]],
