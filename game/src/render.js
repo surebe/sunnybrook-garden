@@ -201,6 +201,18 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawGreenhouseMarker() {
+    ctx.save();
+    const label = 'GREENHOUSE · grows all year';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 16;
+    roundRect(ctx, 958 - w / 2, 86, w, 20, 9);
+    ctx.fillStyle = 'rgba(16, 36, 18, 0.72)';
+    ctx.fill();
+    text(ctx, label, 958, 100, 'bold 11px system-ui, sans-serif', '#ffffff', 'center');
+    ctx.restore();
+  }
+
   function drawBed(bed, state) {
     const quad = BED_QUADS[bed.index];
     const inner = innerQuad(quad);
@@ -561,6 +573,7 @@ export function createRenderer(canvas) {
     const state = world.state;
     drawScene(state);
     drawPondMarker();
+    drawGreenhouseMarker();
     for (let index = BED_QUADS.length - 1; index >= 0; index -= 1) {
       drawBed(state.beds[index], state);
     }

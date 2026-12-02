@@ -3,9 +3,11 @@
 export const VIEW_WIDTH = 1280;
 export const VIEW_HEIGHT = 720;
 
-// Six playable beds as trapezoids over the painted beds of the scene
+// Eight playable beds as trapezoids over the painted beds of the scene
 // painting. Corners are [TL, TR, BR, BL]; the list runs front-to-back,
-// so bed 0 is the big bed at the bottom of the picture.
+// so bed 0 is the big bed at the bottom of the picture. Beds 6 and 7 sit
+// inside the painted greenhouse: they grow in any season and rain never
+// reaches them.
 export const BED_QUADS = [
   [[280, 498], [495, 448], [546, 580], [332, 628]],
   [[490, 390], [690, 350], [720, 480], [525, 505]],
@@ -13,7 +15,12 @@ export const BED_QUADS = [
   [[295, 235], [480, 205], [505, 290], [325, 310]],
   [[400, 175], [545, 155], [560, 215], [420, 230]],
   [[555, 150], [690, 140], [700, 195], [570, 205]],
+  [[812, 205], [895, 190], [905, 285], [820, 300]],
+  [[935, 245], [1075, 225], [1095, 315], [950, 330]],
 ];
+
+// Indices of the beds inside the greenhouse (see BED_QUADS above).
+export const GREENHOUSE_BEDS = [6, 7];
 
 export const DAYS_PER_SEASON = 28;
 

@@ -54,7 +54,7 @@ function stageSpring(world) {
   const state = world.state;
   state.coins = 52;
   state.earnedTotal = 18;
-  plantList(world, ['radish', 'radish', 'lettuce', 'carrot', null, null]);
+  plantList(world, ['radish', 'radish', 'lettuce', 'carrot', null, null, 'tomato', null]);
   sleepDays(world, 1);
   state.day = 6;
   state.weather = 'sunny';
@@ -81,7 +81,7 @@ function stageHarvest(world) {
   const state = world.state;
   state.coins = 386;
   state.earnedTotal = 412;
-  plantList(world, ['pumpkin', 'tomato', 'sunflower', 'carrot', 'radish', 'lettuce']);
+  plantList(world, ['pumpkin', 'tomato', 'sunflower', 'carrot', 'radish', 'lettuce', 'tomato', null]);
   sleepDays(world, 9);
   state.day = 48;
   state.weather = 'sunny';
@@ -103,7 +103,7 @@ function stageRain(world) {
   const state = world.state;
   state.coins = 268;
   state.earnedTotal = 340;
-  plantList(world, ['carrot', 'pumpkin', 'radish', 'lettuce', 'radish', null]);
+  plantList(world, ['carrot', 'pumpkin', 'radish', 'lettuce', 'radish', null, 'carrot', 'lettuce']);
   sleepDays(world, 4);
   state.day = 71;
   state.weather = 'rainy';
@@ -122,7 +122,7 @@ function stageCover(world) {
   const state = world.state;
   state.coins = 214;
   state.earnedTotal = 226;
-  plantList(world, ['radish', 'carrot', 'tomato', 'lettuce', 'radish', 'sunflower']);
+  plantList(world, ['radish', 'carrot', 'tomato', 'lettuce', 'radish', 'sunflower', 'tomato', 'sunflower']);
   sleepDays(world, 5);
   state.day = 40;
   state.weather = 'sunny';
@@ -132,6 +132,8 @@ function stageCover(world) {
   setBed(world, 3, 'lettuce', 1.2, true);
   setBed(world, 4, 'radish', 0.3, true);
   setBed(world, 5, 'sunflower', 2, true);
+  setBed(world, 6, 'tomato', 3, true);
+  setBed(world, 7, 'sunflower', 2, true);
   state.harvest.radish = 4;
   state.harvest.carrot = 3;
   state.harvest.lettuce = 2;

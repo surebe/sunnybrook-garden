@@ -1,8 +1,8 @@
 // Sunnybrook Garden — simulation rules: beds, tools, weather, the day roll.
 
 import {
-  CAN_CAPACITY, CROPS, ENERGY_COSTS, GOAL_COINS, GOAL_DAY, PEST_CHANCE,
-  PLAYER_START, RAIN_CHANCE, SEASONS, STAGE_NAMES, WEED_CHANCE,
+  CAN_CAPACITY, CROPS, ENERGY_COSTS, GOAL_COINS, GOAL_DAY, GREENHOUSE_BEDS,
+  PEST_CHANCE, PLAYER_START, RAIN_CHANCE, SEASONS, STAGE_NAMES, WEED_CHANCE,
 } from './config.js';
 import {
   createGameState, ensureContracts, initBeds, seasonForDay,
@@ -67,6 +67,16 @@ export function seasonMultiplier(state, cropId) {
   return crop.seasonBonus[seasonForDay(state.day).name];
 }
 
+/**
+ * The multiplier a crop actually grows with in a given bed. Greenhouse
+ * beds ignore the season entirely — always 1, never 0 — so anything
+ * planted in them grows all year and never withers in the cold.
+ */
+export function bedMultiplier(state, bed, cropId) {
+  if (bed && GREENHOUSE_BEDS.includes(bed.index)) return 1;
+  return seasonMultiplier(state, cropId);
+}
+
 export function tillBed(state, bed) {
   if (bed.tilled) return 'That bed is already tilled.';
   bed.tilled = true;
@@ -82,7 +92,7 @@ export function plantBed(state, bed) {
   if ((state.seeds[cropId] || 0) <= 0) {
     return `No ${crop.name} seeds left — open the panel (I) and buy more.`;
   }
-  const mult = seasonMultiplier(state, cropId);
+  const mult = bedMultiplier(state, bed, cropId);
   if (mult === 0) {
     return `${crop.name} cannot grow in ${seasonForDay(state.day).name}.`;
   }
@@ -211,7 +221,10 @@ export function advanceDay(world) {
   const rainy = random() < RAIN_CHANCE;
   state.weather = rainy ? 'rainy' : 'sunny';
   if (rainy) {
-    for (const bed of state.beds) if (bed.tilled) bed.wet = true;
+    // The greenhouse roof keeps its beds dry: rain waters only open beds.
+    for (const bed of state.beds) {
+      if (bed.tilled && !GREENHOUSE_BEDS.includes(bed.index)) bed.wet = true;
+    }
     lines.push('Rain fell overnight — every bed is watered!');
   }
 
@@ -227,7 +240,7 @@ export function advanceDay(world) {
       bed.wet = false;
       continue;
     }
-    const mult = seasonMultiplier(state, bed.crop);
+    const mult = bedMultiplier(state, bed, bed.crop);
     if (mult === 0) {
       bed.crop = null;
       bed.growth = 0;
