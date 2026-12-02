@@ -206,10 +206,10 @@ export function createRenderer(canvas) {
     const label = 'GREENHOUSE · grows all year';
     ctx.font = 'bold 11px system-ui, sans-serif';
     const w = ctx.measureText(label).width + 16;
-    roundRect(ctx, 958 - w / 2, 116, w, 20, 9);
+    roundRect(ctx, 880 - w / 2, 156, w, 20, 9);
     ctx.fillStyle = 'rgba(16, 36, 18, 0.72)';
     ctx.fill();
-    text(ctx, label, 958, 130, 'bold 11px system-ui, sans-serif', '#ffffff', 'center');
+    text(ctx, label, 880, 170, 'bold 11px system-ui, sans-serif', '#ffffff', 'center');
     ctx.restore();
   }
 

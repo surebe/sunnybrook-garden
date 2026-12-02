@@ -6,8 +6,8 @@ export const VIEW_HEIGHT = 720;
 // The main camera: the world layer is drawn zoomed by VIEW_ZOOM about
 // VIEW_FOCUS. The HUD stays unscaled, and world clicks are mapped back
 // through the inverse of this transform (see clickTarget in render.js).
-export const VIEW_ZOOM = 1.10;
-export const VIEW_FOCUS = { x: 645, y: 390 };
+export const VIEW_ZOOM = 1.30;
+export const VIEW_FOCUS = { x: 590, y: 385 };
 
 // Eight playable beds as trapezoids over the painted beds of the scene
 // painting. Corners are [TL, TR, BR, BL]; the list runs front-to-back,
