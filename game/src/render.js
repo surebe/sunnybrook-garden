@@ -21,9 +21,6 @@ export const SCREEN_WIN = 'win';
 const SPRITE_FILES = {
   scene: 'sprites/scene.webp',
   farmer: 'sprites/farmer.webp',
-  bedcrops: 'sprites/bedcrops.webp',
-  sprout: 'sprites/sprout.webp',
-  growing: 'sprites/growing.webp',
 };
 
 const SPRITES = {};
@@ -203,80 +200,10 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawPlant(cropId, stage, cx, baseY, scale) {
-    const crop = CROPS[cropId];
-    const strip = stage === 0 ? 'sprout' : stage === 1 || stage === 2 ? 'growing' : null;
-    const stripH = stage === 0 ? 30 : stage === 1 ? 44 : 62;
-    if (strip && spriteOk(strip)) {
-      const img = SPRITES[strip];
-      const w = (stripH * img.naturalWidth) / img.naturalHeight;
-      ctx.drawImage(img, cx - w / 2, baseY + 2 - stripH, w, stripH);
-      return;
-    }
-    // Code-drawn fallback plant: stem, leaves, and fruit from stage 2 up.
-    const s = scale;
-    const tall = cropId === 'sunflower';
-    const height = (stage === 0 ? 10 : stage === 1 ? 18 : stage === 2 ? 28 : 36) * s * (tall ? 1.5 : 1);
-    ctx.strokeStyle = crop.leaf;
-    ctx.lineWidth = Math.max(1.5, 2 * s);
-    ctx.beginPath();
-    ctx.moveTo(cx, baseY);
-    ctx.lineTo(cx, baseY - height);
-    ctx.stroke();
-    ctx.fillStyle = crop.leaf;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(cx + side * 5 * s, baseY - height * 0.55, 6 * s, 3 * s, side * 0.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(cx + side * 3 * s, baseY - height * 0.8, 5 * s, 2.5 * s, side * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (cropId === 'sunflower') {
-      if (stage >= 2) {
-        ctx.fillStyle = '#ffc93c';
-        ctx.beginPath();
-        ctx.arc(cx, baseY - height - 4 * s, 7 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#6b4a1f';
-        ctx.beginPath();
-        ctx.arc(cx, baseY - height - 4 * s, 3.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      return;
-    }
-    if (stage >= 2) {
-      ctx.fillStyle = crop.colour;
-      if (cropId === 'pumpkin') {
-        ctx.beginPath();
-        ctx.ellipse(cx, baseY - 4 * s, 10 * s, 6 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (cropId === 'carrot') {
-        ctx.beginPath();
-        ctx.moveTo(cx - 3 * s, baseY);
-        ctx.lineTo(cx + 3 * s, baseY);
-        ctx.lineTo(cx, baseY + 5 * s);
-        ctx.closePath();
-        ctx.fill();
-      } else if (cropId === 'tomato') {
-        for (const [dx, dy] of [[-6, 0.45], [5, 0.65], [0, 0.85]]) {
-          ctx.beginPath();
-          ctx.arc(cx + dx * s, baseY - height * dy, 3.4 * s, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else {
-        ctx.beginPath();
-        ctx.arc(cx, baseY - height, 4 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
   function drawBed(bed, state) {
     const quad = BED_QUADS[bed.index];
     const inner = innerQuad(quad);
     const bb = bboxOf(quad);
-    const innerBb = bboxOf(inner);
     const [cx, cy] = centroid(quad);
     const stage = growthStage(bed);
     const ready = isReady(bed);
@@ -304,18 +231,6 @@ export function createRenderer(canvas) {
       quadPath(ctx, inner);
       ctx.fillStyle = 'rgba(80, 160, 255, 0.13)';
       ctx.fill();
-    }
-
-    if (bed.crop) {
-      if (ready && spriteOk('bedcrops')) {
-        ctx.save();
-        quadPath(ctx, inner);
-        ctx.clip();
-        ctx.drawImage(SPRITES.bedcrops, innerBb.left, innerBb.top, innerBb.w, innerBb.h);
-        ctx.restore();
-      } else {
-        drawPlant(bed.crop, stage, cx, bottomMidY - 6, bb.w / 170);
-      }
     }
 
     if (bed.weed) {
