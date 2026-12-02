@@ -23,7 +23,7 @@ const SPRITE_FILES = {
   bed: './sprites/bed.webp',
   pond: './sprites/pond.webp',
   bedcrops: './sprites/bedcrops.webp',
-  ground: './sprites/ground.webp',
+  backdrop: './sprites/backdrop.webp',
   greenhouse: './sprites/greenhouse.webp',
   scarecrow: './sprites/scarecrow.webp',
   sprout: './sprites/sprout.webp',
@@ -131,24 +131,35 @@ export function createRenderer(canvas) {
     grad.addColorStop(1, season.grass);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-    // The painted grass ground: everything in the garden stands on it.
-    if (spriteOk('ground')) {
-      ctx.drawImage(SPRITES.ground, 0, 64, VIEW_WIDTH, VIEW_HEIGHT - 64);
-      // Warm sunlight wash from the top-left (cool wash when it rains),
-      // so the light feels like it falls across the whole garden.
+    // The painted backdrop: one unified garden scene (lawn, dirt plot,
+    // fence and trees, all from the same painting) that everything stands on.
+    if (spriteOk('backdrop')) {
+      ctx.drawImage(SPRITES.backdrop, 0, 64, VIEW_WIDTH, VIEW_HEIGHT - 64);
+      // A season tint + warm sunlight wash from the top-left (cool wash
+      // when it rains), so the light falls across the whole garden.
+      const tint = {
+        Spring: 'rgba(255,214,140,0.05)',
+        Summer: 'rgba(255,186,92,0.08)',
+        Autumn: 'rgba(255,132,52,0.12)',
+        Winter: 'rgba(168,196,255,0.16)',
+      }[season.name] ?? 'rgba(255,186,92,0.08)';
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 64, VIEW_WIDTH, VIEW_HEIGHT - 64);
       const wash = ctx.createLinearGradient(0, 64, VIEW_WIDTH * 0.7, VIEW_HEIGHT);
       if (state.weather === 'rainy') {
         wash.addColorStop(0, 'rgba(120,150,190,0.13)');
         wash.addColorStop(0.6, 'rgba(120,150,190,0.02)');
       } else {
-        wash.addColorStop(0, 'rgba(255,186,92,0.14)');
-        wash.addColorStop(0.55, 'rgba(255,186,92,0.03)');
+        wash.addColorStop(0, 'rgba(255,186,92,0.10)');
+        wash.addColorStop(0.55, 'rgba(255,186,92,0.02)');
       }
-      wash.addColorStop(1, 'rgba(24,44,10,0.10)');
+      wash.addColorStop(1, 'rgba(24,44,10,0.08)');
       ctx.fillStyle = wash;
       ctx.fillRect(0, 64, VIEW_WIDTH, VIEW_HEIGHT - 64);
     }
-    // Sun (or a pale winter sun) in the clear strip above the panel.
+    // Sun (or a pale winter sun) in the clear strip above the panel —
+    // only in the flat fallback scene; the painted backdrop has its own sky.
+    if (spriteOk('backdrop')) return;
     ctx.fillStyle = state.weather === 'rainy' ? '#cfd8dc' : '#ffd94d';
     ctx.beginPath();
     ctx.arc(945, 88, 22, 0, Math.PI * 2);

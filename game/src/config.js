@@ -10,12 +10,12 @@ export const VIEW_HEIGHT = 720;
 // The garden: 4 rows x 6 columns of beds, each one plot a crop can grow in.
 export const BED_COLS = 6;
 export const BED_ROWS = 4;
-export const BED_X = 24;
+export const BED_X = 11;
 export const BED_Y = 118;
-export const BED_W = 138;
-export const BED_H = 104;
-export const BED_GAP_X = 12;
-export const BED_GAP_Y = 10;
+export const BED_W = 128;
+export const BED_H = 96;
+export const BED_GAP_X = 26;
+export const BED_GAP_Y = 22;
 
 // One season lasts 28 days; the year is Spring, Summer, Autumn, Winter.
 export const DAYS_PER_SEASON = 28;
