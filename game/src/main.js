@@ -1,319 +1,297 @@
-// Sunnybrook Garden — main.js
-// Boot and the one loop: input every frame, the gardener walks the path,
-// clicks work the beds, Enter sleeps and the day rolls over cleanly.
-// ?shot=cover|spring|harvest|rain (with &seed=N) stages that scene
-// instead of running the loop, paints it twice and sets
-// window.__shotReady for a screenshot. window.__sunnybrook exposes the
-// live world for playtesting.
+// Sunnybrook Garden — boot, the frame loop, click handling, and the
+// playtest hook. Screens: title → play ⇄ sleep / paused / win.
 
-import { CROPS, PLAYER_START, WALK } from './config.js';
+import { CROPS, TOOLS, WALK } from './config.js';
 import {
-  buySeed, contractReady, deliverContract, ensureContracts, goalReached,
-  sellHarvest, setMessage,
+  buySeed, deliverContract, ensureContracts, goalReached, sellHarvest,
+  setMessage,
 } from './state.js';
+import { advanceDay, applyTool, bedAt, createWorld, refillCan } from './world.js';
 import {
-  advanceDay, applyTool, bedAt, createWorld, refillCan,
-} from './world.js';
-import {
-  ACTION_CYCLE_SEED, ACTION_DELIVER, ACTION_MENU, ACTION_PAUSE, ACTION_REFILL, ACTION_SELL,
-  ACTION_SLEEP, ACTION_TOGGLE_SOUND, createInput,
+  ACTION_CYCLE_SEED, ACTION_DELIVER, ACTION_MENU, ACTION_PAUSE,
+  ACTION_REFILL, ACTION_SELL, ACTION_SLEEP, ACTION_TOGGLE_SOUND,
+  createInput,
 } from './input.js';
 import {
-  createRenderer, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SLEEP,
-  SCREEN_TITLE, SCREEN_WIN, clickTarget,
+  SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SLEEP, SCREEN_TITLE, SCREEN_WIN,
+  clickTarget, createRenderer,
 } from './render.js';
 import { createAudio } from './audio.js';
 import { isShotName, stageShot } from './shots.js';
 
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+const PLAYER_SPEED = 260;
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
-const world = createWorld(seed);
-const renderer = createRenderer(canvas);
-const audio = createAudio(() => world.state.muted);
+const params = new URLSearchParams(window.location.search);
+const seedParam = params.get('seed');
+const seed = seedParam !== null && Number.isFinite(parseInt(seedParam, 10))
+  ? parseInt(seedParam, 10)
+  : (Math.random() * 4294967296) >>> 0;
 
-const PLAYER_SPEED = 260;
+const world = createWorld(seed);
+const state = world.state;
+const renderer = createRenderer(canvas);
+const input = createInput(canvas);
+const audio = createAudio(() => state.muted);
+
+let screen = SCREEN_TITLE;
 
 function announce(message) {
-  status.textContent = message;
+  if (status) status.textContent = message;
 }
+announce('Sunnybrook Garden — a gardening game. Press Enter or click to start.');
 
-/** Play the sound for a tool result, or the error blip when it failed. */
-function playResult(result) {
-  if (!result || !result.sound) return;
-  if (result.sound === 'till') audio.till();
-  else if (result.sound === 'plant') audio.plant();
-  else if (result.sound === 'water') audio.water();
-  else if (result.sound === 'harvest') audio.harvest();
-  else if (result.sound === 'weed') audio.weed();
-}
-
-function runShot(name) {
-  const scene = stageShot(isShotName(name) ? name : 'cover', world);
-  let painted = 0;
-  function paint() {
-    renderer.draw(world, scene.screen);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  // Wait for the painted sprites before the shutter, but never hang a
-  // screenshot on a missing image: three seconds at most.
-  const ready = window.__sbSpritesReady || Promise.resolve();
-  const timeout = new Promise((resolve) => { setTimeout(resolve, 3000); });
-  Promise.race([ready, timeout]).then(() => requestAnimationFrame(paint));
-}
-
-function runGame() {
-  const input = createInput(canvas);
-  const { state } = world;
-  let screen = SCREEN_TITLE;
-  let festivalCelebrated = false;
-
-  world.player.x = PLAYER_START.x;
-  world.player.y = PLAYER_START.y;
-
-  /** End the day: grow overnight, show the morning summary. */
-  function sleep() {
-    if (screen !== SCREEN_PLAY) return;
-    advanceDay(world);
-    audio.morning();
-    screen = SCREEN_SLEEP;
-    announce(`Day ${state.day}. ${state.sleepSummary[0]}`);
-  }
-
-  /** Wake from the sleep summary into the new day. */
-  function wake() {
-    state.sleepSummary = null;
-    if (goalReached(state) && !festivalCelebrated) {
-      festivalCelebrated = true;
-      state.festivalWon = true;
-      audio.fanfare();
-      screen = SCREEN_WIN;
-      announce('Harvest Festival — you did it!');
-      return;
-    }
-    screen = SCREEN_PLAY;
-    announce(`Day ${state.day}.`);
-  }
-
-  function startGame() {
-    screen = SCREEN_PLAY;
-    announce('Playing. Till a bed with the Hoe, then plant a seed.');
-  }
-
-  /** Sell the whole basket at the market. */
-  function sell() {
-    const value = sellHarvest(state);
-    if (value > 0) {
-      audio.coin();
-      setMessage(state, `Sold the basket for ${value} coins! Festival total: ${state.earnedTotal}.`);
-      if (goalReached(state) && !festivalCelebrated) {
-        festivalCelebrated = true;
-        state.festivalWon = true;
-        audio.fanfare();
-        screen = SCREEN_WIN;
-      }
-    } else {
-      audio.error();
-      setMessage(state, 'Basket is empty — harvest a ready crop first (4).');
-    }
-  }
-
-  /** Deliver one contract by index (click or the C key for the first ready one). */
-  function deliver(index) {
-    const contract = state.contracts[index];
-    if (!contract) return;
-    const reward = deliverContract(state, index);
-    if (reward > 0) {
-      audio.coin();
-      setMessage(state, `Contract delivered! +${reward} coins. Festival total: ${state.earnedTotal}.`);
-      ensureContracts(state, world.random);
-      if (goalReached(state) && !festivalCelebrated) {
-        festivalCelebrated = true;
-        state.festivalWon = true;
-        audio.fanfare();
-        screen = SCREEN_WIN;
-      }
-    } else {
-      audio.error();
-      const need = contract.qty - state.harvest[contract.crop];
-      setMessage(state, `Contract needs ${need} more ${CROPS[contract.crop].name} in the basket.`);
-    }
-  }
-
-  /** Act on one click: bed, pond, shop row, toolbar or button. */
-  function handleClick(point) {
-    audio.unlock();
-    if (screen === SCREEN_TITLE) {
-      startGame();
-      return;
-    }
-    if (screen === SCREEN_SLEEP) {
-      wake();
-      return;
-    }
-    if (screen === SCREEN_WIN) {
-      screen = SCREEN_TITLE;
-      return;
-    }
-    if (screen !== SCREEN_PLAY) return;
-    const target = clickTarget(point.x, point.y, state);
-    if (target.type === 'bed') {
-      const bed = bedAt(state, target.index);
-      const result = applyTool(world, bed);
-      if (result.message) setMessage(state, result.message);
-      if (result.ok) {
-        playResult(result);
-        if (state.tool === 'water') world.player.watering = 0.5;
-      } else if (result.message) audio.error();
-      announce(result.message);
-    } else if (target.type === 'menu') {
-      state.panelOpen = !state.panelOpen;
-      audio.click();
-      setMessage(state, state.panelOpen ? 'Shop, contracts and basket open (I or MENU to close).' : 'Menu closed — the garden is the whole screen (I or MENU to open).');
-    } else if (target.type === 'pond') {
-      const message = refillCan(state);
-      setMessage(state, message);
-      audio.water();
-      announce(message);
-    } else if (target.type === 'sell') {
-      sell();
-    } else if (target.type === 'contract') {
-      deliver(target.index);
-    } else if (target.type === 'sleep') {
-      sleep();
-    } else if (target.type === 'tool') {
-      state.tool = target.tool;
-      audio.click();
-      if (target.tool === 'sleep') sleep();
-      else setMessage(state, `${TOOLS.find((t) => t.id === target.tool).label} selected — click a bed.`);
-    } else if (target.type === 'shop') {
-      state.selectedCrop = target.crop;
-      state.tool = 'plant';
-      const bought = buySeed(state, target.crop);
-      if (bought) {
-        audio.coin();
-        setMessage(state, `Bought 1 ${target.crop} seed. Plant it with the Plant tool (2).`);
-      } else {
-        audio.error();
-        setMessage(state, 'Not enough coins for that seed — sell some harvest first.');
-      }
-    }
-  }
-
-  function handleActions() {
-    const actions = input.takeActions();
-    if (actions & ACTION_TOGGLE_SOUND) {
-      state.muted = !state.muted;
-      setMessage(state, state.muted ? 'Sound off (M to turn back on).' : 'Sound on.');
-    }
-    if (actions & ACTION_CYCLE_SEED) {
-      input.cycleSeed(state);
-      state.tool = 'plant';
-      audio.click();
-      setMessage(state, `Selected ${state.selectedCrop} seed.`);
-    }
-    if (actions & ACTION_MENU) {
-      state.panelOpen = !state.panelOpen;
-      audio.click();
-    }
-    if (actions & ACTION_SELL) sell();
-    if (actions & ACTION_DELIVER) {
-      const index = state.contracts.findIndex((c) => contractReady(state, c));
-      if (index >= 0) deliver(index);
-      else if (state.contracts.length > 0) deliver(0);
-    }
-    if (actions & ACTION_REFILL) {
-      const message = refillCan(state);
-      setMessage(state, message);
-      audio.water();
-    }
-    if (actions & ACTION_PAUSE) {
-      if (screen === SCREEN_PLAY) {
-        screen = SCREEN_PAUSED;
-        announce('Paused.');
-      } else if (screen === SCREEN_PAUSED) {
-        screen = SCREEN_PLAY;
-        announce('Playing.');
-      }
-      return;
-    }
-    if (actions & ACTION_SLEEP) {
-      audio.unlock();
-      if (screen === SCREEN_TITLE) startGame();
-      else if (screen === SCREEN_SLEEP) wake();
-      else if (screen === SCREEN_WIN) screen = SCREEN_TITLE;
-      else if (screen === SCREEN_PLAY) sleep();
-      else if (screen === SCREEN_PAUSED) screen = SCREEN_PLAY;
-    }
-  }
-
-  function handleToolKeys() {
-    const tool = input.readToolKey();
-    if (!tool) return;
-    if (tool === 'sleep') {
-      sleep();
-      return;
-    }
-    state.tool = tool;
-    audio.click();
-  }
-
-  function frame(now) {
-    requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - (frame.last ?? now)) / 1000);
-    frame.last = now;
-
-    handleActions();
-    handleToolKeys();
-
-    // Walk the gardener along the path (clamped to the garden).
-    if (screen === SCREEN_PLAY) {
-      const dir = input.direction();
-      const moving = dir.dx !== 0 || dir.dy !== 0;
-      if (moving) {
-        world.player.x = Math.max(WALK.xMin, Math.min(WALK.xMax, world.player.x + dir.dx * PLAYER_SPEED * dt));
-        world.player.y = Math.max(WALK.yMin, Math.min(WALK.yMax, world.player.y + dir.dy * PLAYER_SPEED * dt));
-        if (dir.dx !== 0) world.player.facing = dir.dx;
-        world.player.walking += dt;
-      } else {
-        world.player.walking = 0;
-      }
-      if (world.player.watering > 0) world.player.watering = Math.max(0, world.player.watering - dt);
-      state.messageAge += dt;
-    }
-
-    for (const point of input.takeClicks()) handleClick(point);
-    renderer.draw(world, screen);
-  }
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    }
-  });
-
-  announce('Sunnybrook Garden. Press Enter or click to start.');
-  requestAnimationFrame(frame);
-}
-
-// Playtesting hook: the live world, so a script can drive the real rules.
+// The playtest hook: always present, in shot mode and in the game alike.
 window.__sunnybrook = {
   world,
-  state: world.state,
+  state,
   applyTool: (bed) => applyTool(world, bed),
-  bedAt: (index) => bedAt(world.state, index),
+  bedAt: (index) => bedAt(state, index),
   advanceDay: () => advanceDay(world),
-  sellHarvest: () => sellHarvest(world.state),
-  buySeed: (crop) => buySeed(world.state, crop),
-  refillCan: () => refillCan(world.state),
+  sellHarvest: () => sellHarvest(state),
+  buySeed: (crop) => buySeed(state, crop),
+  refillCan: () => refillCan(state),
 };
 
-if (shot) runShot(shot);
-else runGame();
+function checkWin() {
+  if (goalReached(state) && !state.festivalShown) {
+    state.festivalWon = true;
+    state.festivalShown = true;
+    audio.fanfare();
+    screen = SCREEN_WIN;
+    announce(`Harvest Festival! You earned ${state.earnedTotal} coins.`);
+    return true;
+  }
+  return false;
+}
+
+function sleep() {
+  if (screen !== SCREEN_PLAY) return;
+  advanceDay(world);
+  audio.morning();
+  screen = SCREEN_SLEEP;
+  const first = state.sleepSummary && state.sleepSummary[0] ? state.sleepSummary[0] : '';
+  announce(`Day ${state.day}. ${first}`);
+}
+
+function wake() {
+  state.sleepSummary = null;
+  if (!checkWin()) screen = SCREEN_PLAY;
+}
+
+function sell() {
+  const value = sellHarvest(state);
+  if (value > 0) {
+    audio.coin();
+    setMessage(state, `Sold the basket for ${value} coins! Festival total: ${state.earnedTotal}.`);
+    checkWin();
+  } else {
+    audio.error();
+    setMessage(state, 'Basket is empty — harvest a ready crop first (4).');
+  }
+}
+
+function deliver(index) {
+  const contract = state.contracts[index];
+  if (!contract) {
+    audio.error();
+    setMessage(state, 'No contract on that row.');
+    return;
+  }
+  const reward = deliverContract(state, index);
+  if (reward > 0) {
+    audio.coin();
+    setMessage(state, `Contract delivered! +${reward} coins. Festival total: ${state.earnedTotal}.`);
+    ensureContracts(state, world.random);
+    checkWin();
+  } else {
+    audio.error();
+    const need = contract.qty - (state.harvest[contract.crop] || 0);
+    setMessage(state, `Contract needs ${need} more ${CROPS[contract.crop].name} in the basket.`);
+  }
+}
+
+function playResult(result) {
+  if (result.ok) {
+    if (result.sound && typeof audio[result.sound] === 'function') audio[result.sound]();
+  } else {
+    audio.error();
+  }
+}
+
+function handleClick(point) {
+  audio.unlock();
+  if (screen === SCREEN_TITLE) {
+    screen = SCREEN_PLAY;
+    audio.click();
+    return;
+  }
+  if (screen === SCREEN_SLEEP) {
+    wake();
+    return;
+  }
+  if (screen === SCREEN_WIN) {
+    screen = SCREEN_TITLE;
+    return;
+  }
+  if (screen !== SCREEN_PLAY) return;
+
+  const target = clickTarget(point.x, point.y, state);
+  if (target.type === 'bed') {
+    const bed = bedAt(state, target.index);
+    const result = applyTool(world, bed);
+    setMessage(state, result.message);
+    playResult(result);
+    if (result.ok && state.tool === 'water') world.player.watering = 0.5;
+  } else if (target.type === 'menu') {
+    state.panelOpen = !state.panelOpen;
+    audio.click();
+    setMessage(state, state.panelOpen ? 'Shop and contracts open. Click a row, or press I to close.' : 'Panel closed.');
+  } else if (target.type === 'pond') {
+    const before = state.water;
+    setMessage(state, refillCan(state));
+    if (state.water > before) audio.water();
+    else audio.click();
+  } else if (target.type === 'sell') {
+    sell();
+  } else if (target.type === 'contract') {
+    deliver(target.index);
+  } else if (target.type === 'sleep') {
+    sleep();
+  } else if (target.type === 'tool') {
+    if (target.tool === 'sleep') {
+      sleep();
+      return;
+    }
+    state.tool = target.tool;
+    const tool = TOOLS.find((t) => t.id === target.tool);
+    audio.click();
+    setMessage(state, `${tool ? tool.label : target.tool} selected — click a bed.`);
+  } else if (target.type === 'shop') {
+    state.selectedCrop = target.crop;
+    state.tool = 'plant';
+    if (buySeed(state, target.crop)) {
+      audio.coin();
+      setMessage(state, `Bought 1 ${CROPS[target.crop].name} seed. Plant it with the Plant tool (2).`);
+    } else {
+      audio.error();
+      setMessage(state, 'Not enough coins for that seed — sell some harvest first.');
+    }
+  }
+}
+
+function handleActions(actions) {
+  if (actions & ACTION_TOGGLE_SOUND) {
+    state.muted = !state.muted;
+    if (screen === SCREEN_PLAY) {
+      setMessage(state, state.muted ? 'Sound off. Press M for sound.' : 'Sound on.');
+    }
+  }
+  if (actions & ACTION_PAUSE) {
+    if (screen === SCREEN_PLAY) screen = SCREEN_PAUSED;
+    else if (screen === SCREEN_PAUSED) screen = SCREEN_PLAY;
+  }
+  if (screen === SCREEN_PAUSED) return;
+
+  if (actions & ACTION_SLEEP) {
+    if (screen === SCREEN_TITLE) screen = SCREEN_PLAY;
+    else if (screen === SCREEN_SLEEP) wake();
+    else if (screen === SCREEN_WIN) screen = SCREEN_TITLE;
+    else if (screen === SCREEN_PLAY) sleep();
+    return; // Enter is spent; the rest of the keys wait for the new screen
+  }
+  if (screen !== SCREEN_PLAY) return;
+
+  if (actions & ACTION_CYCLE_SEED) {
+    input.cycleSeed(state);
+    state.tool = 'plant';
+    audio.click();
+    setMessage(state, `Selected ${CROPS[state.selectedCrop].name} seed.`);
+  }
+  if (actions & ACTION_MENU) {
+    state.panelOpen = !state.panelOpen;
+    audio.click();
+  }
+  if (actions & ACTION_SELL) sell();
+  if (actions & ACTION_DELIVER) {
+    const readyIndex = state.contracts.findIndex(
+      (contract) => (state.harvest[contract.crop] || 0) >= contract.qty,
+    );
+    if (readyIndex >= 0) deliver(readyIndex);
+    else if (state.contracts.length > 0) deliver(0);
+    else setMessage(state, 'No contracts on the board right now.');
+  }
+  if (actions & ACTION_REFILL) {
+    const before = state.water;
+    setMessage(state, refillCan(state));
+    if (state.water > before) audio.water();
+  }
+}
+
+function step(dt) {
+  handleActions(input.takeActions());
+  for (const click of input.takeClicks()) handleClick(click);
+  if (screen !== SCREEN_PLAY) return;
+
+  const toolKey = input.readToolKey();
+  if (toolKey) {
+    if (toolKey === 'sleep') {
+      sleep();
+      return;
+    }
+    state.tool = toolKey;
+    const tool = TOOLS.find((t) => t.id === toolKey);
+    setMessage(state, `${tool ? tool.label : toolKey} selected — click a bed.`);
+  }
+
+  const dir = input.direction();
+  const player = world.player;
+  if (dir.dx !== 0 || dir.dy !== 0) {
+    const length = Math.hypot(dir.dx, dir.dy) || 1;
+    player.x += (dir.dx / length) * PLAYER_SPEED * dt;
+    player.y += (dir.dy / length) * PLAYER_SPEED * dt;
+    player.x = Math.max(WALK.xMin, Math.min(WALK.xMax, player.x));
+    player.y = Math.max(WALK.yMin, Math.min(WALK.yMax, player.y));
+    if (dir.dx !== 0) player.facing = dir.dx < 0 ? -1 : 1;
+    player.walking += dt;
+  } else {
+    player.walking = 0;
+  }
+  player.watering = Math.max(0, player.watering - dt);
+  state.messageAge += dt;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && screen === SCREEN_PLAY) screen = SCREEN_PAUSED;
+});
+
+const shotName = params.get('shot');
+if (shotName !== null && isShotName(shotName)) {
+  const staged = stageShot(shotName, world);
+  screen = staged.screen;
+  renderer.draw(world, screen);
+  const spritesDone = Promise.race([
+    window.__sbSpritesReady,
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
+  spritesDone.then(() => {
+    requestAnimationFrame(() => {
+      renderer.draw(world, screen);
+      requestAnimationFrame(() => {
+        renderer.draw(world, screen);
+        window.__shotReady = true;
+      });
+    });
+  });
+} else {
+  let last = performance.now();
+  const frame = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    step(dt);
+    renderer.draw(world, screen);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}

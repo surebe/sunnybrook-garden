@@ -1,22 +1,17 @@
-// Sunnybrook Garden — world.js
-// The garden simulation: beds, soil and plants. Every rule the judge's
-// second criterion asks for lives here — crops on different schedules,
-// water and soil that carry between days, and seasons that reward
-// planting the right crop at the right time.
+// Sunnybrook Garden — simulation rules: beds, tools, weather, the day roll.
 
 import {
-  CROPS, DAYS_PER_SEASON, GOAL_DAY,
-  PEST_CHANCE, RAIN_CHANCE, SEASONS, WEED_CHANCE, ENERGY_MAX, ENERGY_COSTS,
+  CAN_CAPACITY, CROPS, ENERGY_COSTS, GOAL_COINS, GOAL_DAY, PEST_CHANCE,
+  PLAYER_START, RAIN_CHANCE, SEASONS, STAGE_NAMES, WEED_CHANCE,
 } from './config.js';
 import {
-  createGameState, ensureContracts, initBeds, seasonForDay, setMessage,
+  createGameState, ensureContracts, initBeds, seasonForDay,
 } from './state.js';
 
-/** Tiny deterministic RNG (mulberry32) so staged scenes always match. */
+/** mulberry32: a tiny deterministic PRNG, seeded per game. */
 export function createRandom(seed) {
   let a = seed >>> 0;
-  return function next() {
-    a |= 0;
+  return function random() {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -24,260 +19,276 @@ export function createRandom(seed) {
   };
 }
 
-/** A whole world: the state plus the gardener and the day's weather roll. */
 export function createWorld(seed) {
   const state = createGameState();
   initBeds(state);
   const random = createRandom(seed);
-  ensureContracts(state, random);
-  return {
+  const world = {
     state,
     random,
-    player: { x: 620, y: 640, facing: 1, walking: 0, watering: 0 },
+    player: {
+      x: PLAYER_START.x,
+      y: PLAYER_START.y,
+      facing: 1,
+      walking: 0,
+      watering: 0,
+    },
     raindrops: [],
   };
+  ensureContracts(state, random);
+  return world;
 }
 
-/** The bed at a scene position index, or null outside the garden. */
 export function bedAt(state, index) {
+  if (!state || !Array.isArray(state.beds)) return null;
   if (index < 0 || index >= state.beds.length) return null;
   return state.beds[index];
 }
 
-/** Growth stage 0..3 of a planted bed, from watered-day growth. */
+/** -1 for an empty bed, else 0..3 by how far the crop has grown. */
 export function growthStage(bed) {
-  if (!bed.crop) return -1;
-  const total = CROPS[bed.crop].growDays;
-  const fraction = Math.min(1, bed.growth / total);
+  if (!bed || !bed.crop) return -1;
+  const crop = CROPS[bed.crop];
+  const fraction = Math.min(1, bed.growth / crop.growDays);
   if (fraction >= 1) return 3;
   if (fraction >= 0.66) return 2;
   if (fraction >= 0.33) return 1;
   return 0;
 }
 
-/** True when a bed's crop is ready to pick. */
 export function isReady(bed) {
-  return bed.crop !== null && growthStage(bed) === 3;
+  return !!bed && !!bed.crop && growthStage(bed) === 3;
 }
 
-/** Season growth multiplier for a crop on the state's current day. */
+/** The growth multiplier a crop gets in the state's current season. */
 export function seasonMultiplier(state, cropId) {
-  const season = seasonForDay(state.day).name;
-  return CROPS[cropId].seasonBonus[season] ?? 1;
+  const crop = CROPS[cropId];
+  if (!crop) return 0;
+  return crop.seasonBonus[seasonForDay(state.day).name];
 }
 
-/** Till an untilled plot. Returns a short result for the message bar. */
 export function tillBed(state, bed) {
-  if (bed.tilled) return 'Already tilled — plant a seed here (2).';
+  if (bed.tilled) return 'That bed is already tilled.';
   bed.tilled = true;
-  bed.wet = false;
-  return 'Bed tilled. Rich dark soil, ready for seeds.';
+  return 'Tilled the soil. Now plant a seed (2).';
 }
 
-/** Sow the selected seed in a tilled empty bed. */
 export function plantBed(state, bed) {
-  if (!bed.tilled) return 'Till this bed first with the Hoe (1).';
-  if (bed.crop) return 'Something is already growing here.';
-  if (bed.weed) return 'Clear the weed first (click it with any tool).';
   const cropId = state.selectedCrop;
-  if (state.seeds[cropId] <= 0) return `No ${CROPS[cropId].name} seeds left — buy more in the Seed Shop.`;
-  if (seasonMultiplier(state, cropId) === 0) {
-    return `${CROPS[cropId].name} cannot grow in ${seasonForDay(state.day).name} — too cold!`;
+  const crop = CROPS[cropId];
+  if (!bed.tilled) return 'Till the bed first with the Hoe (1).';
+  if (bed.crop) return 'Something is already growing in that bed.';
+  if (bed.weed) return 'Pull the weed first — click the bed to clear it.';
+  if ((state.seeds[cropId] || 0) <= 0) {
+    return `No ${crop.name} seeds left — open the panel (I) and buy more.`;
+  }
+  const mult = seasonMultiplier(state, cropId);
+  if (mult === 0) {
+    return `${crop.name} cannot grow in ${seasonForDay(state.day).name}.`;
   }
   state.seeds[cropId] -= 1;
-  state.plantedTotal += 1;
   bed.crop = cropId;
   bed.growth = 0;
-  const bonus = seasonMultiplier(state, cropId);
-  const tip = bonus >= 1.5 ? ' It loves this season!' : bonus <= 0.5 ? ' It grows slowly this season.' : '';
-  return `${CROPS[cropId].name} planted.${tip} Water it (3) to help it grow.`;
+  bed.pest = false;
+  state.plantedTotal += 1;
+  let tip = '';
+  if (mult >= 1.5) tip = ' It loves this season!';
+  else if (mult <= 0.5) tip = ' It grows slowly this season.';
+  return `Planted ${crop.name}.${tip}`;
 }
 
-/** Pour one unit of water on a bed. */
 export function waterBed(state, bed) {
-  if (!bed.tilled) return 'Till this bed first with the Hoe (1).';
-  if (state.water <= 0) return 'Can is empty! Refill at the pond (click the pond or press R).';
-  if (bed.wet && bed.crop) return 'Already wet — this bed is watered for today.';
+  if (!bed.tilled) return 'Nothing to water — till and plant the bed first.';
+  if (state.water <= 0) return 'The can is empty — click the pond to refill it.';
+  if (bed.wet && bed.crop) return 'That bed is already watered.';
   state.water -= 1;
   bed.wet = true;
-  if (bed.crop) return `${CROPS[bed.crop].name} watered. It will grow overnight.`;
-  return 'Soil watered. Seeds planted here will grow faster.';
+  return 'Watered. The crop will grow overnight.';
 }
 
-/** Pick a ready crop into the harvest basket. */
 export function harvestBed(state, bed) {
-  if (!bed.crop) return 'Nothing to harvest here.';
+  if (!bed.crop) return 'Nothing to harvest — plant something first.';
+  const crop = CROPS[bed.crop];
   if (!isReady(bed)) {
-    const stage = growthStage(bed);
-    return `${CROPS[bed.crop].name} is not ready yet (${['sprout', 'growing', 'almost ready'][stage]}). Water it and sleep.`;
+    return `${crop.name} is not ready yet — it is only ${STAGE_NAMES[growthStage(bed)]}.`;
   }
-  const name = CROPS[bed.crop].name;
-  const price = CROPS[bed.crop].sellPrice;
-  state.harvest[bed.crop] += 1;
+  state.harvest[bed.crop] = (state.harvest[bed.crop] || 0) + 1;
   state.harvestedTotal += 1;
   bed.crop = null;
   bed.growth = 0;
   bed.wet = false;
-  return `${name} harvested! Sell it at the market (X) for ${price} coins.`;
+  bed.pest = false;
+  return `Harvested ${crop.name}! Sell the basket at market (X).`;
 }
 
-/** Clear a weed, or shoo aphids off a crop. */
+/** Clear a weed or an aphid infestation. Null when there is nothing to clear. */
 export function clearBed(state, bed) {
   if (bed.weed) {
     bed.weed = false;
-    return 'Weed pulled. The bed breathes again.';
+    return 'Weed pulled. The bed is clear again.';
   }
   if (bed.pest) {
     bed.pest = false;
-    return 'Aphids shooed away! The plant is safe.';
+    return 'Aphids shooed away! The crop can breathe again.';
   }
   return null;
 }
 
-const TIRED_MESSAGE = 'Too tired! Sleep (Enter) to rest and restore energy.';
+const TOOL_COST_KEY = { hoe: 'till', plant: 'plant', water: 'water', harvest: 'harvest' };
+const TOOL_SOUND = { hoe: 'till', plant: 'plant', water: 'water', harvest: 'harvest' };
 
 /**
- * Apply the current tool to a bed. Every real job costs a little energy;
- * a tired gardener is told to sleep instead. Returns { ok, message } so
- * the caller can play a sound and show the message.
+ * Use the selected tool on a bed. Weeds and aphids are cleared first by
+ * any tool. Energy is charged only when the action actually changed
+ * something, so a failed swing never tires the gardener.
  */
 export function applyTool(world, bed) {
-  const { state } = world;
-  if (!bed) return { ok: false, message: '' };
-  if (typeof state.energy !== 'number') state.energy = ENERGY_MAX;
-  // Weeds and aphids are cleared by any tool, before the tool itself.
+  const state = world.state;
+  if (!bed) return { ok: false, message: 'No bed there.' };
+
   if (bed.weed || bed.pest) {
-    if (state.energy < ENERGY_COSTS.clear) return { ok: false, message: TIRED_MESSAGE };
+    const cost = ENERGY_COSTS.clear;
+    if (state.energy < cost) {
+      return { ok: false, message: 'Too tired! Sleep (Enter) to rest and restore energy.' };
+    }
     const cleared = clearBed(state, bed);
     if (cleared) {
-      state.energy -= ENERGY_COSTS.clear;
+      state.energy -= cost;
       return { ok: true, message: cleared, sound: 'weed' };
     }
   }
-  const cost = state.tool === 'hoe' ? ENERGY_COSTS.till
-    : state.tool === 'plant' ? ENERGY_COSTS.plant
-      : state.tool === 'water' ? ENERGY_COSTS.water
-        : state.tool === 'harvest' ? ENERGY_COSTS.harvest : 0;
-  if (cost > 0 && state.energy < cost) return { ok: false, message: TIRED_MESSAGE };
-  if (state.tool === 'hoe') {
-    const was = bed.tilled;
-    const message = tillBed(state, bed);
-    if (!was && bed.tilled) state.energy -= cost;
-    return { ok: true, message, sound: 'till' };
+
+  const tool = state.tool;
+  if (tool === 'sleep') {
+    return { ok: false, message: 'Use Enter or the SLEEP button to end the day.' };
   }
-  if (state.tool === 'plant') {
-    const before = state.plantedTotal;
-    const message = plantBed(state, bed);
-    if (state.plantedTotal > before) state.energy -= cost;
-    return { ok: true, message, sound: 'plant' };
+  const costKey = TOOL_COST_KEY[tool];
+  if (!costKey) return { ok: false, message: 'Pick a tool first (keys 1–4).' };
+  const cost = ENERGY_COSTS[costKey];
+  if (state.energy < cost) {
+    return { ok: false, message: 'Too tired! Sleep (Enter) to rest and restore energy.' };
   }
-  if (state.tool === 'water') {
-    const before = state.water;
-    const message = waterBed(state, bed);
-    if (state.water < before) state.energy -= cost;
-    return { ok: true, message, sound: 'water' };
-  }
-  if (state.tool === 'harvest') {
-    const before = state.harvestedTotal;
-    const message = harvestBed(state, bed);
-    if (state.harvestedTotal > before) state.energy -= cost;
-    return { ok: state.harvestedTotal > before, message, sound: 'harvest' };
-  }
-  return { ok: false, message: '' };
+
+  const wasTilled = bed.tilled;
+  const plantedBefore = state.plantedTotal;
+  const waterBefore = state.water;
+  const harvestedBefore = state.harvestedTotal;
+  let message;
+  if (tool === 'hoe') message = tillBed(state, bed);
+  else if (tool === 'plant') message = plantBed(state, bed);
+  else if (tool === 'water') message = waterBed(state, bed);
+  else message = harvestBed(state, bed);
+
+  let changed = false;
+  if (tool === 'hoe') changed = bed.tilled && !wasTilled;
+  else if (tool === 'plant') changed = state.plantedTotal > plantedBefore;
+  else if (tool === 'water') changed = state.water < waterBefore;
+  else if (tool === 'harvest') changed = state.harvestedTotal > harvestedBefore;
+
+  if (changed) state.energy -= cost;
+  const result = { ok: changed, message };
+  if (changed && TOOL_SOUND[tool]) result.sound = TOOL_SOUND[tool];
+  return result;
 }
 
-/** Refill the watering can at the pond. */
 export function refillCan(state) {
-  if (state.water >= 10) return 'The can is already full.';
-  state.water = 10;
+  if (state.water >= CAN_CAPACITY) return 'The can is already full.';
+  state.water = CAN_CAPACITY;
   return 'Can refilled at the pond. 10 pours ready.';
 }
 
 /**
- * End the day: crops grow overnight (watered beds grow a full
- * season-adjusted day, dry beds a quarter), rain waters everything,
- * weeds and aphids may appear, and a summary is left for the morning.
- * Returns the summary lines.
+ * Roll the garden overnight: weather, growth, weeds, aphids, withering,
+ * the calendar, contract expiries. Returns the morning summary lines
+ * (also stored on state.sleepSummary).
  */
 export function advanceDay(world) {
-  const { state } = world;
+  const state = world.state;
+  const random = world.random;
+  const seasonBefore = seasonForDay(state.day);
   const lines = [];
-  let grew = 0;
-  let ready = 0;
-  let withered = 0;
-  const season = seasonForDay(state.day).name;
 
-  // Tomorrow's weather, rolled tonight.
-  const rain = world.random() < RAIN_CHANCE;
-  state.weather = rain ? 'rainy' : 'sunny';
-  if (rain) {
+  const rainy = random() < RAIN_CHANCE;
+  state.weather = rainy ? 'rainy' : 'sunny';
+  if (rainy) {
     for (const bed of state.beds) if (bed.tilled) bed.wet = true;
     lines.push('Rain fell overnight — every bed is watered!');
   }
 
+  let grew = 0;
+  let ready = 0;
+  let withered = 0;
   for (const bed of state.beds) {
     if (!bed.crop) {
-      // Empty tilled beds may sprout a weed.
-      if (bed.tilled && !bed.weed && world.random() < WEED_CHANCE) {
+      if (bed.tilled && !bed.weed && random() < WEED_CHANCE) {
         bed.weed = true;
         lines.push('A weed sprouted in an empty bed.');
       }
+      bed.wet = false;
       continue;
     }
     const mult = seasonMultiplier(state, bed.crop);
     if (mult === 0) {
-      // A crop that cannot survive this season withers.
       bed.crop = null;
       bed.growth = 0;
+      bed.pest = false;
+      bed.wet = false;
       withered += 1;
       continue;
     }
-    const gain = (bed.wet ? 1 : 0.25) * mult;
-    bed.growth += gain;
+    const before = bed.growth;
+    bed.growth += (bed.wet ? 1 : 0.25) * mult;
     bed.wet = false;
+    if (bed.growth > before) grew += 1;
     if (isReady(bed)) ready += 1;
-    else grew += 1;
-    // Aphids may settle on a growing crop.
-    if (!isReady(bed) && state.day >= 3 && world.random() < PEST_CHANCE) {
+    else if (!bed.pest && state.day >= 3 && random() < PEST_CHANCE) {
       bed.pest = true;
       lines.push(`Aphids on the ${CROPS[bed.crop].name}! Click the bed to shoo them.`);
     }
   }
 
   state.day += 1;
-  state.water = 10;
-  state.energy = ENERGY_MAX;
-  // Contracts whose deadline passed overnight lapse; the board refills.
-  if (Array.isArray(state.contracts)) {
-    const before = state.contracts.length;
-    state.contracts = state.contracts.filter((c) => c.deadline >= state.day);
-    if (state.contracts.length < before) lines.push('A delivery contract expired unfilled.');
-    ensureContracts(state, world.random);
-  }
-  const newSeason = seasonForDay(state.day).name;
-  if (newSeason !== season) lines.unshift(`A new season begins: ${newSeason}!`);
-  if (grew > 0) lines.unshift(`${grew} crop${grew === 1 ? '' : 's'} grew overnight.`);
-  if (ready > 0) lines.unshift(`${ready} crop${ready === 1 ? ' is' : 's are'} ready to harvest!`);
+  state.water = CAN_CAPACITY;
+  state.energy = 100;
+
+  let expired = 0;
+  state.contracts = state.contracts.filter((contract) => {
+    if (contract.deadline < state.day) {
+      expired += 1;
+      return false;
+    }
+    return true;
+  });
+  if (expired > 0) lines.push('A delivery contract expired unfilled.');
+  ensureContracts(state, random);
+
   if (withered > 0) lines.unshift(`${withered} crop${withered === 1 ? '' : 's'} withered in the cold.`);
+  if (ready > 0) lines.unshift(`${ready} crop${ready === 1 ? ' is' : 's are'} ready to harvest!`);
+  if (grew > 0) lines.unshift(`${grew} crop${grew === 1 ? '' : 's'} grew overnight.`);
+  const seasonAfter = seasonForDay(state.day);
+  if (seasonAfter.name !== seasonBefore.name) {
+    lines.unshift(`A new season begins: ${seasonAfter.name}!`);
+  }
   if (lines.length === 0) lines.push('A quiet night. The garden waits for morning.');
-  if (state.day === GOAL_DAY + 1 && state.earnedTotal < 500) {
+  if (state.day === GOAL_DAY + 1 && state.earnedTotal < GOAL_COINS) {
     lines.push('Summer is over — the Harvest Festival has passed.');
   }
+
   state.sleepSummary = lines;
   state.messageAge = 0;
   return lines;
 }
 
-/** How many beds hold a crop at each growth stage (for the HUD). */
+/** How many beds hold a crop at each growth stage: [sprout, growing, almost, ready]. */
 export function stageCounts(state) {
   const counts = [0, 0, 0, 0];
   for (const bed of state.beds) {
-    if (bed.crop) counts[growthStage(bed)] += 1;
+    const stage = growthStage(bed);
+    if (stage >= 0) counts[stage] += 1;
   }
   return counts;
 }
 
-/** Season name list, for the calendar strip. */
 export function seasonNames() {
-  return SEASONS.map((s) => s.name);
+  return SEASONS.map((season) => season.name);
 }

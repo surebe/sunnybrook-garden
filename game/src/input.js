@@ -1,10 +1,6 @@
-// Sunnybrook Garden — input.js
-// Keyboard and mouse: WASD / arrows walk the gardener, 1-5 pick a tool,
-// Q cycles the seed, Enter sleeps, X sells the basket, R refills the can.
-// Clicking a bed (or the pond, shop and buttons) acts on it; the mouse
-// position is translated back into canvas coordinates for the renderer.
+// Sunnybrook Garden — keyboard and mouse input, with one-shot actions.
 
-import { BED_QUADS, CROP_ORDER, TOOLS } from './config.js';
+import { BED_QUADS, CROP_ORDER, TOOLS, VIEW_HEIGHT, VIEW_WIDTH } from './config.js';
 
 export const ACTION_SLEEP = 1;
 export const ACTION_SELL = 2;
@@ -15,114 +11,121 @@ export const ACTION_TOGGLE_SOUND = 32;
 export const ACTION_DELIVER = 64;
 export const ACTION_MENU = 128;
 
-/** Which painted bed a canvas point falls on, or null. The quads are
- * listed front-to-back, so the front bed wins where they overlap. */
+const KEY_ACTIONS = {
+  Enter: ACTION_SLEEP,
+  KeyX: ACTION_SELL,
+  KeyR: ACTION_REFILL,
+  KeyQ: ACTION_CYCLE_SEED,
+  KeyP: ACTION_PAUSE,
+  Escape: ACTION_PAUSE,
+  KeyM: ACTION_TOGGLE_SOUND,
+  KeyC: ACTION_DELIVER,
+  KeyI: ACTION_MENU,
+};
+
+function pointInPolygon(x, y, quad) {
+  let inside = false;
+  for (let i = 0, j = quad.length - 1; i < quad.length; j = i, i += 1) {
+    const xi = quad[i][0];
+    const yi = quad[i][1];
+    const xj = quad[j][0];
+    const yj = quad[j][1];
+    const crosses = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+/** Which bed (front-first) holds the point, as {index}, or null. */
 export function bedAtPoint(x, y) {
-  for (let i = 0; i < BED_QUADS.length; i += 1) {
-    const q = BED_QUADS[i];
-    let inside = false;
-    for (let a = 0, b = q.length - 1; a < q.length; b = a, a += 1) {
-      const [ax, ay] = q[a];
-      const [bx, by] = q[b];
-      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
-    }
-    if (inside) return { index: i };
+  for (let index = 0; index < BED_QUADS.length; index += 1) {
+    if (pointInPolygon(x, y, BED_QUADS[index])) return { index };
   }
   return null;
 }
 
-/** Create the input state bound to a canvas. */
 export function createInput(canvas) {
   const keys = new Set();
   const clicks = [];
   let actions = 0;
-  let mouse = { x: 0, y: 0, inside: false };
+  const mouse = { x: 0, y: 0 };
 
-  /** The canvas is letterboxed; map a client point to game pixels. */
-  function toGame(clientX, clientY) {
+  function toGame(event) {
     const rect = canvas.getBoundingClientRect();
-    const scale = rect.width / 1280;
-    return { x: (clientX - rect.left) / scale, y: (clientY - rect.top) / scale };
+    const scaleX = rect.width > 0 ? VIEW_WIDTH / rect.width : 1;
+    const scaleY = rect.height > 0 ? VIEW_HEIGHT / rect.height : 1;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
+    };
   }
 
-  function onKeyDown(event) {
-    const key = event.key.toLowerCase();
-    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
-    if (event.repeat) return;
-    keys.add(key);
-    if (key === 'enter') actions |= ACTION_SLEEP;
-    else if (key === 'x') actions |= ACTION_SELL;
-    else if (key === 'r') actions |= ACTION_REFILL;
-    else if (key === 'q') actions |= ACTION_CYCLE_SEED;
-    else if (key === 'p' || key === 'escape') actions |= ACTION_PAUSE;
-    else if (key === 'm') actions |= ACTION_TOGGLE_SOUND;
-    else if (key === 'c') actions |= ACTION_DELIVER;
-    else if (key === 'i') actions |= ACTION_MENU;
-  }
-
-  function onKeyUp(event) {
-    keys.delete(event.key.toLowerCase());
-  }
-
-  function onMouseMove(event) {
-    mouse = { ...toGame(event.clientX, event.clientY), inside: true };
-  }
-
-  function onMouseDown(event) {
-    clicks.push(toGame(event.clientX, event.clientY));
-  }
-
-  function onBlur() {
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'ArrowUp' || event.code === 'ArrowDown'
+      || event.code === 'ArrowLeft' || event.code === 'ArrowRight'
+      || event.code === 'Space') {
+      event.preventDefault();
+    }
+    keys.add(event.code);
+    if (!event.repeat && KEY_ACTIONS[event.code]) actions |= KEY_ACTIONS[event.code];
+  });
+  window.addEventListener('keyup', (event) => {
+    keys.delete(event.code);
+  });
+  window.addEventListener('blur', () => {
     keys.clear();
-  }
-
-  canvas.addEventListener('mousemove', onMouseMove);
-  canvas.addEventListener('mousedown', onMouseDown);
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', onBlur);
+  });
+  canvas.addEventListener('mousedown', (event) => {
+    clicks.push(toGame(event));
+  });
+  canvas.addEventListener('mousemove', (event) => {
+    const point = toGame(event);
+    mouse.x = point.x;
+    mouse.y = point.y;
+  });
 
   return {
-    /** Held movement direction, -1/0/1 on each axis. */
+    /** Held movement keys as a direction: WASD or the arrow keys. */
     direction() {
       let dx = 0;
       let dy = 0;
-      if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
-      if (keys.has('d') || keys.has('arrowright')) dx += 1;
-      if (keys.has('w') || keys.has('arrowup')) dy -= 1;
-      if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) dy += 1;
       return { dx, dy };
     },
-    /** A tool key (1-5) pressed since the last read, or null. */
+    /** If a tool key 1–5 is held, consume it and return that tool's id. */
     readToolKey() {
       for (let i = 0; i < TOOLS.length; i += 1) {
-        if (keys.has(String(i + 1))) {
-          keys.delete(String(i + 1));
+        const code = `Digit${i + 1}`;
+        if (keys.has(code)) {
+          keys.delete(code);
           return TOOLS[i].id;
         }
       }
       return null;
     },
-    /** One-shot actions pressed since the last read. */
+    /** Return the pending one-shot action bitmask and clear it. */
     takeActions() {
       const taken = actions;
       actions = 0;
       return taken;
     },
-    /** Mouse clicks since the last read, as game coordinates. */
+    /** Return a copy of the queued clicks and clear the queue. */
     takeClicks() {
       const taken = clicks.slice();
       clicks.length = 0;
       return taken;
     },
-    /** Current mouse position in game coordinates. */
     mousePosition() {
-      return mouse;
+      return { x: mouse.x, y: mouse.y };
     },
-    /** Cycle the selected seed to the next crop. */
+    /** Advance the selected seed to the next crop in the shop order. */
     cycleSeed(state) {
       const index = CROP_ORDER.indexOf(state.selectedCrop);
       state.selectedCrop = CROP_ORDER[(index + 1) % CROP_ORDER.length];
+      return state.selectedCrop;
     },
   };
 }
