@@ -212,7 +212,7 @@ export function createRenderer(canvas) {
 
     quadPath(ctx, inner);
     if (ready) {
-      ctx.fillStyle = 'rgba(255, 210, 62, 0.18)';
+      ctx.fillStyle = 'rgba(255, 210, 62, 0.07)';
       ctx.fill();
       ctx.strokeStyle = '#ffd23e';
       ctx.lineWidth = 3;
@@ -224,12 +224,12 @@ export function createRenderer(canvas) {
       ctx.fillStyle = 'rgba(59, 42, 26, 0.50)';
       ctx.fill();
     } else {
-      ctx.fillStyle = 'rgba(59, 42, 26, 0.20)';
+      ctx.fillStyle = 'rgba(59, 42, 26, 0.08)';
       ctx.fill();
     }
     if (bed.wet && bed.tilled) {
       quadPath(ctx, inner);
-      ctx.fillStyle = 'rgba(80, 160, 255, 0.13)';
+      ctx.fillStyle = 'rgba(80, 160, 255, 0.07)';
       ctx.fill();
     }
 
