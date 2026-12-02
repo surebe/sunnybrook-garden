@@ -4,7 +4,7 @@
 
 import {
   BED_QUADS, CROPS, CROP_ORDER, GOAL_COINS, GOAL_DAY, POND, SEASONS,
-  STAGE_NAMES, TOOLS, VIEW_HEIGHT, VIEW_WIDTH,
+  STAGE_NAMES, TOOLS, VIEW_FOCUS, VIEW_HEIGHT, VIEW_WIDTH, VIEW_ZOOM,
 } from './config.js';
 import { basketValue, dayOfSeason, goalProgress, seasonForDay } from './state.js';
 import { growthStage, isReady, seasonMultiplier, stageCounts } from './world.js';
@@ -206,10 +206,10 @@ export function createRenderer(canvas) {
     const label = 'GREENHOUSE · grows all year';
     ctx.font = 'bold 11px system-ui, sans-serif';
     const w = ctx.measureText(label).width + 16;
-    roundRect(ctx, 958 - w / 2, 86, w, 20, 9);
+    roundRect(ctx, 958 - w / 2, 116, w, 20, 9);
     ctx.fillStyle = 'rgba(16, 36, 18, 0.72)';
     ctx.fill();
-    text(ctx, label, 958, 100, 'bold 11px system-ui, sans-serif', '#ffffff', 'center');
+    text(ctx, label, 958, 130, 'bold 11px system-ui, sans-serif', '#ffffff', 'center');
     ctx.restore();
   }
 
@@ -571,6 +571,13 @@ export function createRenderer(canvas) {
   function draw(world, screen) {
     tick += 1;
     const state = world.state;
+    // World layer: drawn through the main camera (a fixed zoom about the
+    // focus point). Scene, world markers and labels, beds, the gardener
+    // and the weather all live in world coordinates.
+    ctx.save();
+    ctx.translate(VIEW_FOCUS.x, VIEW_FOCUS.y);
+    ctx.scale(VIEW_ZOOM, VIEW_ZOOM);
+    ctx.translate(-VIEW_FOCUS.x, -VIEW_FOCUS.y);
     drawScene(state);
     drawPondMarker();
     drawGreenhouseMarker();
@@ -578,17 +585,31 @@ export function createRenderer(canvas) {
       drawBed(state.beds[index], state);
     }
     drawPlayer(world);
+    if (state.weather === 'rainy') drawRain(state);
+    ctx.restore();
+    // HUD layer: unscaled, in raw screen coordinates.
     drawHud(state);
     drawToolbar(state);
     if (state.panelOpen) drawPanel(state);
-    if (state.weather === 'rainy') drawRain(state);
     drawOverlay(world, screen);
   }
 
   return { draw, canvas };
 }
 
-/** What a click at (x, y) means, given the state: a UI target or a bed. */
+/** Map a raw screen point back into world coordinates: the inverse of
+ *  the camera transform applied to the world layer in draw(). */
+export function screenToWorld(x, y) {
+  return {
+    x: VIEW_FOCUS.x + (x - VIEW_FOCUS.x) / VIEW_ZOOM,
+    y: VIEW_FOCUS.y + (y - VIEW_FOCUS.y) / VIEW_ZOOM,
+  };
+}
+
+/** What a click at (x, y) means, given the state: a UI target or a bed.
+ *  (x, y) is a raw screen point: HUD controls are hit-tested with it as
+ *  is, while world targets (pond, beds) are hit-tested with the point
+ *  mapped back into world coordinates via screenToWorld. */
 export function clickTarget(x, y, state) {
   if (inRect(x, y, MENU_BUTTON)) return { type: 'menu' };
   if (inRect(x, y, SLEEP_BUTTON)) return { type: 'sleep' };
@@ -601,11 +622,12 @@ export function clickTarget(x, y, state) {
       if (inRect(x, y, contractRowRect(i))) return { type: 'contract', index: i };
     }
   }
-  if (inRect(x, y, POND)) return { type: 'pond' };
   for (let i = 0; i < TOOLS.length; i += 1) {
     if (inRect(x, y, toolRect(i))) return { type: 'tool', tool: TOOLS[i].id };
   }
-  const bed = bedAtPoint(x, y);
+  const world = screenToWorld(x, y);
+  if (inRect(world.x, world.y, POND)) return { type: 'pond' };
+  const bed = bedAtPoint(world.x, world.y);
   if (bed) return { type: 'bed', index: bed.index };
   return { type: 'none' };
 }
