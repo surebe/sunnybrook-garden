@@ -150,8 +150,8 @@ function stageCover(world) {
 
 /** Stage one named scene on the world and report the screen to show. */
 export function stageShot(name, world) {
-  world.player.x = 470;
-  world.player.y = 445;
+  world.player.x = 455;
+  world.player.y = 400;
   world.player.facing = 1;
   world.player.watering = 1;
   if (name === 'spring') stageSpring(world);
