@@ -21,6 +21,7 @@ export const SCREEN_WIN = 'win';
 const SPRITE_FILES = {
   scene: 'sprites/scene.webp',
   farmer: 'sprites/farmer.webp',
+  farmerPour: 'sprites/farmer-pour.webp',
 };
 
 const SPRITES = {};
@@ -272,7 +273,16 @@ export function createRenderer(canvas) {
     ctx.ellipse(0, 22, 20, 7, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(22, 42, 10, 0.42)';
     ctx.fill();
-    if (spriteOk('farmer')) {
+    const usedPour = player.watering > 0 && spriteOk('farmerPour');
+    if (usedPour) {
+      const img = SPRITES.farmerPour;
+      const h = 126;
+      const w = (h * img.naturalWidth) / img.naturalHeight;
+      ctx.save();
+      if (player.facing < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, -w / 2, 24 - h, w, h);
+      ctx.restore();
+    } else if (spriteOk('farmer')) {
       const img = SPRITES.farmer;
       const h = 126;
       const w = (h * img.naturalWidth) / img.naturalHeight;
@@ -302,7 +312,7 @@ export function createRenderer(canvas) {
       ctx.closePath();
       ctx.fill();
     }
-    if (player.watering > 0) {
+    if (player.watering > 0 && !usedPour) {
       ctx.fillStyle = 'rgba(110, 185, 255, 0.9)';
       for (let i = 0; i < 14; i += 1) {
         const t = i / 13;
