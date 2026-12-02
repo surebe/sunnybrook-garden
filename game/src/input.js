@@ -4,7 +4,7 @@
 // Clicking a bed (or the pond, shop and buttons) acts on it; the mouse
 // position is translated back into canvas coordinates for the renderer.
 
-import { BED_COLS, BED_ROWS, BED_X, BED_Y, BED_W, BED_H, BED_GAP_X, BED_GAP_Y, CROP_ORDER, TOOLS } from './config.js';
+import { BED_POSITIONS, CROP_ORDER, TOOLS } from './config.js';
 
 export const ACTION_SLEEP = 1;
 export const ACTION_SELL = 2;
@@ -13,15 +13,14 @@ export const ACTION_CYCLE_SEED = 8;
 export const ACTION_PAUSE = 16;
 export const ACTION_TOGGLE_SOUND = 32;
 export const ACTION_DELIVER = 64;
+export const ACTION_MENU = 128;
 
-/** Which bed (row, col) a canvas point falls on, or null. */
+/** Which painted bed a canvas point falls on, or null. The positions are
+ * listed front-to-back, so the front bed wins where they overlap. */
 export function bedAtPoint(x, y) {
-  for (let row = 0; row < BED_ROWS; row += 1) {
-    for (let col = 0; col < BED_COLS; col += 1) {
-      const bx = BED_X + col * (BED_W + BED_GAP_X);
-      const by = BED_Y + row * (BED_H + BED_GAP_Y);
-      if (x >= bx && x <= bx + BED_W && y >= by && y <= by + BED_H) return { row, col };
-    }
+  for (let i = 0; i < BED_POSITIONS.length; i += 1) {
+    const p = BED_POSITIONS[i];
+    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return { index: i };
   }
   return null;
 }
@@ -52,6 +51,7 @@ export function createInput(canvas) {
     else if (key === 'p' || key === 'escape') actions |= ACTION_PAUSE;
     else if (key === 'm') actions |= ACTION_TOGGLE_SOUND;
     else if (key === 'c') actions |= ACTION_DELIVER;
+    else if (key === 'i') actions |= ACTION_MENU;
   }
 
   function onKeyUp(event) {

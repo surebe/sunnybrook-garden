@@ -1,14 +1,14 @@
 // Sunnybrook Garden — render.js
-// The garden beds, the pond and the gardener are painted 3D-style sprites
-// (loaded below, drawn the moment they arrive); everything else — the
-// crops at each growth stage, the season calendar, the seed shop and
-// harvest basket, and the overlays — is drawn in code. Every sprite draw
-// falls back to the code-drawn version until its image has loaded.
-// The beds stay the hero: big, centred, and readable at a glance.
+// The garden itself is ONE painting: the full scene (beds, pond,
+// greenhouse, scarecrow, fence and trees) is a single painted image, and
+// the game lives on top of it — each bed is a state overlay on one of the
+// painting's own beds, the gardener walks its path, and the shop panel
+// opens over it only when the player asks (I / MENU). Everything else —
+// the season calendar, the overlays, the rain — is drawn in code.
 
 import {
-  BED_COLS, BED_ROWS, BED_X, BED_Y, BED_W, BED_H, BED_GAP_X, BED_GAP_Y,
-  CROPS, CROP_ORDER, DAYS_PER_SEASON, GOAL_COINS, GOAL_DAY, PATH_Y, PATH_H, POND,
+  BED_POSITIONS,
+  CROPS, CROP_ORDER, DAYS_PER_SEASON, GOAL_COINS, GOAL_DAY, POND,
   SEASONS, STAGE_NAMES, TOOLS, VIEW_WIDTH, VIEW_HEIGHT, ENERGY_MAX,
 } from './config.js';
 import {
@@ -17,15 +17,12 @@ import {
 import { bedAt, growthStage, isReady, seasonMultiplier, stageCounts } from './world.js';
 import { bedAtPoint } from './input.js';
 
-// Painted sprites: one file per subject, cut out on transparency.
+// The painted scene itself, plus the few sprites that move or change:
+// the gardener, the young growth stages and a full bed of crops.
 const SPRITE_FILES = {
+  scene: './sprites/scene.webp',
   farmer: './sprites/farmer.webp',
-  bed: './sprites/bed.webp',
-  pond: './sprites/pond.webp',
   bedcrops: './sprites/bedcrops.webp',
-  backdrop: './sprites/backdrop.webp',
-  greenhouse: './sprites/greenhouse.webp',
-  scarecrow: './sprites/scarecrow.webp',
   sprout: './sprites/sprout.webp',
   growing: './sprites/growing.webp',
 };
@@ -64,6 +61,7 @@ export const TOOLBAR_Y = 612;
 export const TOOLBAR_H = 56;
 export const SELL_BUTTON = { x: 1024, y: 540, w: 216, h: 36 };
 export const SLEEP_BUTTON = { x: 1160, y: 12, w: 104, h: 40 };
+export const MENU_BUTTON = { x: 1156, y: 74, w: 100, h: 30 };
 
 function toolRect(index) {
   return { x: 24 + index * 118, y: TOOLBAR_Y, w: 108, h: TOOLBAR_H };
@@ -79,23 +77,26 @@ function contractRowRect(index) {
 
 /** What a click at game coordinates hits: bed, pond, shop row, button... */
 export function clickTarget(x, y, state) {
+  if (x >= MENU_BUTTON.x && x <= MENU_BUTTON.x + MENU_BUTTON.w && y >= MENU_BUTTON.y && y <= MENU_BUTTON.y + MENU_BUTTON.h) return { type: 'menu' };
+  if (x >= SLEEP_BUTTON.x && x <= SLEEP_BUTTON.x + SLEEP_BUTTON.w && y >= SLEEP_BUTTON.y && y <= SLEEP_BUTTON.y + SLEEP_BUTTON.h) return { type: 'sleep' };
+  if (x >= POND.x && x <= POND.x + POND.w && y >= POND.y && y <= POND.y + POND.h) return { type: 'pond' };
   const bed = bedAtPoint(x, y);
   if (bed) return { type: 'bed', ...bed };
-  if (x >= POND.x && x <= POND.x + POND.w && y >= POND.y && y <= POND.y + POND.h) return { type: 'pond' };
-  if (x >= SELL_BUTTON.x && x <= SELL_BUTTON.x + SELL_BUTTON.w && y >= SELL_BUTTON.y && y <= SELL_BUTTON.y + SELL_BUTTON.h) return { type: 'sell' };
-  if (x >= SLEEP_BUTTON.x && x <= SLEEP_BUTTON.x + SLEEP_BUTTON.w && y >= SLEEP_BUTTON.y && y <= SLEEP_BUTTON.y + SLEEP_BUTTON.h) return { type: 'sleep' };
   for (let i = 0; i < TOOLS.length; i += 1) {
     const r = toolRect(i);
     if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { type: 'tool', tool: TOOLS[i].id };
   }
-  for (let i = 0; i < CROP_ORDER.length; i += 1) {
-    const r = shopRowRect(i);
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { type: 'shop', crop: CROP_ORDER[i] };
-  }
-  const contracts = state && Array.isArray(state.contracts) ? state.contracts : [];
-  for (let j = 0; j < contracts.length; j += 1) {
-    const r = contractRowRect(j);
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { type: 'contract', index: j };
+  if (state && state.panelOpen) {
+    if (x >= SELL_BUTTON.x && x <= SELL_BUTTON.x + SELL_BUTTON.w && y >= SELL_BUTTON.y && y <= SELL_BUTTON.y + SELL_BUTTON.h) return { type: 'sell' };
+    for (let i = 0; i < CROP_ORDER.length; i += 1) {
+      const r = shopRowRect(i);
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { type: 'shop', crop: CROP_ORDER[i] };
+    }
+    const contracts = Array.isArray(state.contracts) ? state.contracts : [];
+    for (let j = 0; j < contracts.length; j += 1) {
+      const r = contractRowRect(j);
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { type: 'contract', index: j };
+    }
   }
   return { type: 'none' };
 }
@@ -131,35 +132,35 @@ export function createRenderer(canvas) {
     grad.addColorStop(1, season.grass);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-    // The painted backdrop: one unified garden scene (lawn, dirt plot,
-    // fence and trees, all from the same painting) that everything stands on.
-    if (spriteOk('backdrop')) {
-      ctx.drawImage(SPRITES.backdrop, 0, 64, VIEW_WIDTH, VIEW_HEIGHT - 64);
-      // A season tint + warm sunlight wash from the top-left (cool wash
-      // when it rains), so the light falls across the whole garden.
+    // The painting IS the garden: one full scene — beds, pond, greenhouse,
+    // scarecrow, fence and trees — drawn edge to edge.
+    if (spriteOk('scene')) {
+      ctx.drawImage(SPRITES.scene, 0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      // A whisper of season tint + sunlight wash (cool when it rains), so
+      // the calendar still reads on the same painting all year.
       const tint = {
-        Spring: 'rgba(255,214,140,0.05)',
-        Summer: 'rgba(255,186,92,0.08)',
-        Autumn: 'rgba(255,132,52,0.12)',
-        Winter: 'rgba(168,196,255,0.16)',
-      }[season.name] ?? 'rgba(255,186,92,0.08)';
+        Spring: 'rgba(255,214,140,0.04)',
+        Summer: 'rgba(255,186,92,0.05)',
+        Autumn: 'rgba(255,132,52,0.10)',
+        Winter: 'rgba(168,196,255,0.14)',
+      }[season.name] ?? 'rgba(255,186,92,0.05)';
       ctx.fillStyle = tint;
-      ctx.fillRect(0, 64, VIEW_WIDTH, VIEW_HEIGHT - 64);
-      const wash = ctx.createLinearGradient(0, 64, VIEW_WIDTH * 0.7, VIEW_HEIGHT);
+      ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      const wash = ctx.createLinearGradient(0, 0, VIEW_WIDTH * 0.7, VIEW_HEIGHT);
       if (state.weather === 'rainy') {
-        wash.addColorStop(0, 'rgba(120,150,190,0.13)');
+        wash.addColorStop(0, 'rgba(120,150,190,0.12)');
         wash.addColorStop(0.6, 'rgba(120,150,190,0.02)');
       } else {
-        wash.addColorStop(0, 'rgba(255,186,92,0.10)');
+        wash.addColorStop(0, 'rgba(255,186,92,0.07)');
         wash.addColorStop(0.55, 'rgba(255,186,92,0.02)');
       }
-      wash.addColorStop(1, 'rgba(24,44,10,0.08)');
+      wash.addColorStop(1, 'rgba(24,44,10,0.06)');
       ctx.fillStyle = wash;
-      ctx.fillRect(0, 64, VIEW_WIDTH, VIEW_HEIGHT - 64);
+      ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
     }
-    // Sun (or a pale winter sun) in the clear strip above the panel —
-    // only in the flat fallback scene; the painted backdrop has its own sky.
-    if (spriteOk('backdrop')) return;
+    // Sun (or a pale winter sun) — only in the flat fallback scene; the
+    // painting has its own sky.
+    if (spriteOk('scene')) return;
     ctx.fillStyle = state.weather === 'rainy' ? '#cfd8dc' : '#ffd94d';
     ctx.beginPath();
     ctx.arc(945, 88, 22, 0, Math.PI * 2);
@@ -177,7 +178,7 @@ export function createRenderer(canvas) {
 
   /** The top HUD: title, coins, season calendar, weather, water, goal. */
   function drawHud(state) {
-    ctx.fillStyle = 'rgba(24, 64, 32, 0.92)';
+    ctx.fillStyle = 'rgba(24, 64, 32, 0.78)';
     ctx.fillRect(0, 0, VIEW_WIDTH, 64);
     ctx.fillStyle = '#ffd23e';
     ctx.fillRect(0, 64, VIEW_WIDTH, 4);
@@ -399,74 +400,53 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  /** One bed: soil, moisture, plant, weed, pest and ready glow. */
+  /** One bed: a state overlay on one of the painting's own beds. The
+   * painted bed shows through; a soil tint says empty, a glow says ready. */
   function drawBed(bed, state) {
-    const x = BED_X + bed.col * (BED_W + BED_GAP_X);
-    const y = BED_Y + bed.row * (BED_H + BED_GAP_Y);
+    const pos = BED_POSITIONS[bed.index];
+    const x = pos.x + pos.w * 0.05;
+    const y = pos.y + pos.h * 0.06;
+    const BED_W = pos.w * 0.9;
+    const BED_H = pos.h * 0.8;
     const cx = x + BED_W / 2;
-    const baseY = y + BED_H - 16;
-    // Soft ground shadow: the bed sits ON the grass, never floats.
-    ctx.fillStyle = 'rgba(22,42,10,0.38)';
-    ctx.beginPath();
-    ctx.ellipse(cx, y + BED_H - 2, BED_W * 0.54, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const baseY = y + BED_H - 8;
     if (isReady(bed)) {
-      ctx.fillStyle = 'rgba(255, 210, 62, 0.55)';
-      roundRect(ctx, x - 4, y - 4, BED_W + 8, BED_H + 8, 10);
+      ctx.fillStyle = 'rgba(255, 210, 62, 0.20)';
+      roundRect(ctx, x - 3, y - 3, BED_W + 6, BED_H + 6, 12);
       ctx.fill();
+      ctx.strokeStyle = '#ffd23e';
+      ctx.lineWidth = 3;
+      roundRect(ctx, x - 3, y - 3, BED_W + 6, BED_H + 6, 12);
+      ctx.stroke();
     }
     if (!bed.tilled) {
-      ctx.fillStyle = seasonForDay(state.day).grassDark;
-      roundRect(ctx, x, y, BED_W, BED_H, 8);
+      ctx.fillStyle = 'rgba(43,60,26,0.45)';
+      roundRect(ctx, x, y, BED_W, BED_H, 10);
       ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.25)';
-      for (let i = 0; i < 5; i += 1) {
-        ctx.beginPath();
-        ctx.ellipse(x + 20 + i * 24, y + 30 + (i % 2) * 40, 12, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      text('untilled', cx, y + BED_H / 2, 13, 'rgba(255,255,255,0.75)', 'center', false);
-    } else if (isReady(bed) && spriteOk('bedcrops')) {
-      // A ready bed wears the full painted bed-with-crops sprite.
-      const img = SPRITES.bedcrops;
-      const w = BED_W + 10;
-      const h = (w * img.naturalHeight) / img.naturalWidth;
-      ctx.drawImage(img, x - 5, y + (BED_H - h) / 2 - 2, w, h);
-      if (bed.wet) {
-        ctx.fillStyle = 'rgba(80,160,255,0.16)';
-        roundRect(ctx, x, y, BED_W, BED_H, 8);
-        ctx.fill();
-      }
-    } else if (spriteOk('bed')) {
-      // A tilled bed wears the painted empty-bed sprite.
-      const img = SPRITES.bed;
-      const w = BED_W + 10;
-      const h = (w * img.naturalHeight) / img.naturalWidth;
-      ctx.drawImage(img, x - 5, y + (BED_H - h) / 2, w, h);
-      if (bed.wet) {
-        ctx.fillStyle = 'rgba(80,160,255,0.16)';
-        roundRect(ctx, x, y, BED_W, BED_H, 8);
-        ctx.fill();
-      }
+      text('untilled', cx, y + BED_H / 2, 13, 'rgba(255,255,255,0.8)', 'center', false);
+    } else if (!bed.crop) {
+      ctx.fillStyle = 'rgba(59,42,26,0.50)';
+      roundRect(ctx, x, y, BED_W, BED_H, 10);
+      ctx.fill();
     } else {
-      ctx.fillStyle = bed.wet ? '#4a2f1d' : '#6b4423';
-      roundRect(ctx, x, y, BED_W, BED_H, 8);
+      ctx.fillStyle = 'rgba(59,42,26,0.20)';
+      roundRect(ctx, x, y, BED_W, BED_H, 10);
       ctx.fill();
-      ctx.strokeStyle = bed.wet ? '#3a2415' : '#54331a';
-      ctx.lineWidth = 3;
-      for (let i = 1; i <= 3; i += 1) {
-        ctx.beginPath();
-        ctx.moveTo(x + 10, y + (BED_H / 4) * i);
-        ctx.lineTo(x + BED_W - 10, y + (BED_H / 4) * i);
-        ctx.stroke();
-      }
-      if (bed.wet) {
-        ctx.fillStyle = 'rgba(80,160,255,0.35)';
-        ctx.fillRect(x + 8, y + BED_H - 14, BED_W - 16, 6);
-      }
+    }
+    if (bed.wet && bed.tilled) {
+      ctx.fillStyle = 'rgba(80,160,255,0.13)';
+      roundRect(ctx, x, y, BED_W, BED_H, 10);
+      ctx.fill();
     }
     if (bed.crop) {
-      if (!(isReady(bed) && spriteOk('bedcrops'))) drawPlant(bed.crop, growthStage(bed), cx, baseY, 1);
+      if (isReady(bed) && spriteOk('bedcrops')) {
+        const img = SPRITES.bedcrops;
+        const w = BED_W * 0.98;
+        const h = (w * img.naturalHeight) / img.naturalWidth;
+        ctx.drawImage(img, cx - w / 2, y + BED_H - h, w, h);
+      } else {
+        drawPlant(bed.crop, growthStage(bed), cx, baseY, BED_W / 170);
+      }
       const label = isReady(bed) ? 'READY!' : STAGE_NAMES[growthStage(bed)];
       text(label, cx, y + 16, 12, isReady(bed) ? '#ffd23e' : '#fff', 'center');
       if (bed.pest) {
@@ -495,57 +475,29 @@ export function createRenderer(canvas) {
   }
 
   /** The pond the can is refilled from (small, in the top strip). */
+  /** The painting's own stone pond, marked so players know it refills
+   *  the can: a soft ring on the water and a small chip above it. */
   function drawPond() {
-    if (spriteOk('pond')) {
-      ctx.fillStyle = 'rgba(22,42,10,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(POND.x + POND.w / 2, POND.y + POND.h + 4, 58, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const img = SPRITES.pond;
-      const w = 110;
-      const h = (w * img.naturalHeight) / img.naturalWidth;
-      ctx.drawImage(img, POND.x + POND.w / 2 - w / 2, POND.y + POND.h / 2 - h / 2, w, h);
-    } else {
-      ctx.fillStyle = '#4aa3df';
-      roundRect(ctx, POND.x, POND.y, POND.w, POND.h, 10);
-      ctx.fill();
-      ctx.strokeStyle = '#2f7fb8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(POND.x + 42, POND.y + 16, 26, 6, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#7ec8f0';
-      ctx.beginPath();
-      ctx.ellipse(POND.x + 42, POND.y + 16, 19, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    text('POND', POND.x + 92, POND.y + 12, 13, '#fff', 'center');
-    text('click to refill can', POND.x + 92, POND.y + 30, 10, '#dff1ff', 'center', false);
+    const cx = POND.x + POND.w / 2;
+    const cy = POND.y + POND.h / 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 12, 92, 26, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(16,36,18,0.78)';
+    roundRect(ctx, cx - 88, POND.y - 28, 176, 22, 8);
+    ctx.fill();
+    text('POND · click to refill', cx, POND.y - 17, 11, '#dff1ff', 'center', false);
   }
 
-  /** Painted set pieces on the ground line: the greenhouse at the left
-   *  end of the path and the scarecrow at its right end. */
-  function drawDecor() {
-    if (spriteOk('greenhouse')) {
-      const img = SPRITES.greenhouse;
-      const w = 118;
-      const h = (w * img.naturalHeight) / img.naturalWidth;
-      ctx.fillStyle = 'rgba(22,42,10,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(14 + w / 2, 586, w * 0.46, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.drawImage(img, 14, 584 - h, w, h);
-    }
-    if (spriteOk('scarecrow')) {
-      const img = SPRITES.scarecrow;
-      const h = 92;
-      const w = (h * img.naturalWidth) / img.naturalHeight;
-      ctx.fillStyle = 'rgba(22,42,10,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(876, 586, 24, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.drawImage(img, 876 - w / 2, 584 - h, w, h);
-    }
+  /** The MENU chip: the shop panel stays closed so the painting fills
+   *  the screen, and opens only when the player asks. */
+  function drawMenuChip(state) {
+    ctx.fillStyle = 'rgba(16,36,18,0.82)';
+    roundRect(ctx, MENU_BUTTON.x, MENU_BUTTON.y, MENU_BUTTON.w, MENU_BUTTON.h, 8);
+    ctx.fill();
+    text(state.panelOpen ? 'CLOSE (I)' : 'MENU (I)', MENU_BUTTON.x + MENU_BUTTON.w / 2, MENU_BUTTON.y + MENU_BUTTON.h / 2, 13, '#fffbe8', 'center');
   }
 
   /** Right-hand panel: seed shop on top, harvest basket below. */
@@ -633,7 +585,7 @@ export function createRenderer(canvas) {
 
   /** Bottom toolbar: the five tools, the message bar and the hints. */
   function drawToolbar(state) {
-    ctx.fillStyle = 'rgba(24, 64, 32, 0.92)';
+    ctx.fillStyle = 'rgba(24, 64, 32, 0.78)';
     ctx.fillRect(0, TOOLBAR_Y - 8, VIEW_WIDTH, VIEW_HEIGHT - TOOLBAR_Y + 8);
     for (let i = 0; i < TOOLS.length; i += 1) {
       const tool = TOOLS[i];
@@ -752,14 +704,11 @@ export function createRenderer(canvas) {
     const { state } = world;
     drawSky(state);
     drawHud(state);
-    // A dirt path below the beds where the gardener walks.
-    ctx.fillStyle = 'rgba(190, 150, 90, 0.85)';
-    roundRect(ctx, 24, PATH_Y, 880, PATH_H, 5);
-    ctx.fill();
-    for (const bed of state.beds) drawBed(bed, state);
+    // Beds back-to-front, so the front beds' overlays paint over the back.
+    for (let i = state.beds.length - 1; i >= 0; i -= 1) drawBed(state.beds[i], state);
     drawPond();
-    drawDecor();
-    drawPanel(state);
+    if (state.panelOpen) drawPanel(state);
+    drawMenuChip(state);
     drawToolbar(state);
     drawPlayer(world);
     drawSleepButton();

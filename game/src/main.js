@@ -15,7 +15,7 @@ import {
   advanceDay, applyTool, bedAt, createWorld, refillCan,
 } from './world.js';
 import {
-  ACTION_CYCLE_SEED, ACTION_DELIVER, ACTION_PAUSE, ACTION_REFILL, ACTION_SELL,
+  ACTION_CYCLE_SEED, ACTION_DELIVER, ACTION_MENU, ACTION_PAUSE, ACTION_REFILL, ACTION_SELL,
   ACTION_SLEEP, ACTION_TOGGLE_SOUND, createInput,
 } from './input.js';
 import {
@@ -164,7 +164,7 @@ function runGame() {
     if (screen !== SCREEN_PLAY) return;
     const target = clickTarget(point.x, point.y, state);
     if (target.type === 'bed') {
-      const bed = bedAt(state, target.row, target.col);
+      const bed = bedAt(state, target.index);
       const result = applyTool(world, bed);
       if (result.message) setMessage(state, result.message);
       if (result.ok) {
@@ -172,6 +172,10 @@ function runGame() {
         if (state.tool === 'water') world.player.watering = 0.5;
       } else if (result.message) audio.error();
       announce(result.message);
+    } else if (target.type === 'menu') {
+      state.panelOpen = !state.panelOpen;
+      audio.click();
+      setMessage(state, state.panelOpen ? 'Shop, contracts and basket open (I or MENU to close).' : 'Menu closed — the garden is the whole screen (I or MENU to open).');
     } else if (target.type === 'pond') {
       const message = refillCan(state);
       setMessage(state, message);
@@ -213,6 +217,10 @@ function runGame() {
       state.tool = 'plant';
       audio.click();
       setMessage(state, `Selected ${state.selectedCrop} seed.`);
+    }
+    if (actions & ACTION_MENU) {
+      state.panelOpen = !state.panelOpen;
+      audio.click();
     }
     if (actions & ACTION_SELL) sell();
     if (actions & ACTION_DELIVER) {
@@ -300,7 +308,7 @@ window.__sunnybrook = {
   world,
   state: world.state,
   applyTool: (bed) => applyTool(world, bed),
-  bedAt: (row, col) => bedAt(world.state, row, col),
+  bedAt: (index) => bedAt(world.state, index),
   advanceDay: () => advanceDay(world),
   sellHarvest: () => sellHarvest(world.state),
   buySeed: (crop) => buySeed(world.state, crop),

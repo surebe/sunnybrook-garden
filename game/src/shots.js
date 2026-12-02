@@ -11,8 +11,8 @@ import { SCREEN_PLAY } from './render.js';
 import { advanceDay, bedAt } from './world.js';
 
 /** Set one bed directly: tilled, planted with a crop at a growth amount. */
-function setBed(world, row, col, crop, growth, wet) {
-  const bed = bedAt(world.state, row, col);
+function setBed(world, index, crop, growth, wet) {
+  const bed = bedAt(world.state, index);
   bed.tilled = true;
   bed.crop = crop;
   bed.growth = growth;
@@ -21,16 +21,14 @@ function setBed(world, row, col, crop, growth, wet) {
   bed.pest = false;
 }
 
-/** Till every bed, then plant the given rows of crops. */
-function plantRows(world, rows) {
+/** Till every bed, then plant the given crops by bed index. */
+function plantList(world, crops) {
   for (const bed of world.state.beds) {
     bed.tilled = true;
     bed.wet = true;
   }
-  rows.forEach((rowCrops, row) => {
-    rowCrops.forEach((crop, col) => {
-      if (crop) setBed(world, row, col, crop, 0, true);
-    });
+  crops.forEach((crop, index) => {
+    if (crop) setBed(world, index, crop, 0, true);
   });
 }
 
@@ -52,8 +50,8 @@ function sleepDays(world, days) {
  */
 export function stageShot(name, world) {
   const { state } = world;
-  world.player.x = 620;
-  world.player.y = 582;
+  world.player.x = 640;
+  world.player.y = 655;
   world.player.watering = 1;
 
   if (name === 'spring') {
@@ -61,30 +59,25 @@ export function stageShot(name, world) {
     state.coins = 52;
     state.earnedTotal = 18;
     state.weather = 'sunny';
-    plantRows(world, [
-      ['radish', 'radish', 'lettuce', 'lettuce', 'carrot', 'carrot'],
-      ['radish', 'lettuce', 'carrot', null, null, null],
-      [null, null, null, null, null, null],
-      [null, null, null, null, null, null],
-    ]);
+    plantList(world, ['radish', 'radish', 'lettuce', 'carrot', null, null, null]);
     // One day of watered growth, then hand-set a spread of young stages.
     sleepDays(world, 1);
     state.day = 6;
     state.weather = 'sunny';
-    // Rows 2-3 stay untilled grass: a fresh garden, just begun.
-    for (let row = 2; row < 4; row += 1) {
-      for (let col = 0; col < 6; col += 1) {
-        const bed = bedAt(world.state, row, col);
-        bed.tilled = false;
-        bed.wet = false;
-        bed.crop = null;
-        bed.weed = false;
-      }
+    // The two back beds stay untilled: a fresh garden, just begun.
+    for (const index of [5, 6]) {
+      const bed = bedAt(world.state, index);
+      bed.tilled = false;
+      bed.wet = false;
+      bed.crop = null;
+      bed.weed = false;
     }
-    setBed(world, 0, 0, 'radish', 0.3, true);
-    setBed(world, 0, 1, 'radish', 1.5, true);
-    setBed(world, 1, 1, 'lettuce', 0.6, true);
-    setBed(world, 1, 2, 'carrot', 0.5, true);
+    setBed(world, 0, 'radish', 0.3, true);
+    setBed(world, 1, 'radish', 1.5, true);
+    setBed(world, 3, 'lettuce', 0.6, true);
+    setBed(world, 4, 'carrot', 0.5, true);
+    // The spring shot opens the panel: shop, contracts and basket on show.
+    state.panelOpen = true;
     state.plantedTotal = 9;
     state.seeds.radish = 6;
     state.seeds.lettuce = 4;
@@ -100,12 +93,7 @@ export function stageShot(name, world) {
     state.coins = 386;
     state.earnedTotal = 412;
     state.weather = 'sunny';
-    plantRows(world, [
-      ['pumpkin', 'pumpkin', 'tomato', 'tomato', 'sunflower', 'sunflower'],
-      ['tomato', 'tomato', 'pumpkin', 'carrot', 'carrot', 'radish'],
-      ['sunflower', 'tomato', 'pumpkin', 'lettuce', 'radish', 'radish'],
-      ['carrot', 'carrot', 'lettuce', 'lettuce', null, null],
-    ]);
+    plantList(world, ['pumpkin', 'tomato', 'sunflower', 'carrot', 'radish', 'lettuce', 'tomato']);
     sleepDays(world, 9);
     state.day = 48;
     state.weather = 'sunny';
@@ -132,12 +120,7 @@ export function stageShot(name, world) {
     state.coins = 268;
     state.earnedTotal = 340;
     state.weather = 'rainy';
-    plantRows(world, [
-      ['carrot', 'carrot', 'pumpkin', 'pumpkin', 'radish', 'radish'],
-      ['pumpkin', 'carrot', 'lettuce', 'lettuce', 'radish', null],
-      ['radish', 'lettuce', 'carrot', null, null, null],
-      [null, null, null, null, null, null],
-    ]);
+    plantList(world, ['carrot', 'pumpkin', 'radish', 'lettuce', 'radish', null, null]);
     sleepDays(world, 4);
     state.day = 71;
     state.weather = 'rainy';
@@ -161,38 +144,18 @@ export function stageShot(name, world) {
     state.coins = 214;
     state.earnedTotal = 226;
     state.weather = 'sunny';
-    plantRows(world, [
-      ['radish', 'radish', 'lettuce', 'lettuce', 'carrot', 'carrot'],
-      ['carrot', 'tomato', 'tomato', 'sunflower', 'sunflower', 'pumpkin'],
-      ['tomato', 'pumpkin', 'sunflower', 'lettuce', 'radish', 'carrot'],
-      ['lettuce', 'radish', 'carrot', 'tomato', null, null],
-    ]);
+    plantList(world, ['radish', 'carrot', 'tomato', 'lettuce', 'radish', 'sunflower', 'tomato']);
     sleepDays(world, 5);
     state.day = 40;
     state.weather = 'sunny';
     // Hand-place a spread so sprout, growing, almost and ready all show.
-    setBed(world, 0, 0, 'radish', 2, true);
-    setBed(world, 0, 1, 'radish', 0.3, true);
-    setBed(world, 0, 2, 'lettuce', 1.2, true);
-    setBed(world, 0, 3, 'lettuce', 2.2, true);
-    setBed(world, 0, 4, 'carrot', 1.5, true);
-    setBed(world, 0, 5, 'carrot', 4, true);
-    setBed(world, 1, 0, 'carrot', 4, true);
-    setBed(world, 1, 1, 'tomato', 2.5, true);
-    setBed(world, 1, 2, 'tomato', 4.5, true);
-    setBed(world, 1, 3, 'sunflower', 2, true);
-    setBed(world, 1, 4, 'sunflower', 5, true);
-    setBed(world, 1, 5, 'pumpkin', 3, true);
-    setBed(world, 2, 0, 'tomato', 6, true);
-    setBed(world, 2, 1, 'pumpkin', 7, true);
-    setBed(world, 2, 2, 'sunflower', 5, true);
-    setBed(world, 2, 3, 'lettuce', 3, true);
-    setBed(world, 2, 4, 'radish', 2, true);
-    setBed(world, 2, 5, 'carrot', 3, true);
-    setBed(world, 3, 0, 'lettuce', 0.2, true);
-    setBed(world, 3, 1, 'radish', 0.8, true);
-    setBed(world, 3, 2, 'carrot', 1.5, true);
-    setBed(world, 3, 3, 'tomato', 6, true);
+    setBed(world, 0, 'tomato', 6, true);
+    setBed(world, 1, 'carrot', 4, true);
+    setBed(world, 2, 'tomato', 4.5, true);
+    setBed(world, 3, 'lettuce', 1.2, true);
+    setBed(world, 4, 'radish', 0.3, true);
+    setBed(world, 5, 'sunflower', 2, true);
+    setBed(world, 6, 'tomato', 6, true);
     state.harvest.radish = 4;
     state.harvest.carrot = 3;
     state.harvest.lettuce = 2;
@@ -202,7 +165,7 @@ export function stageShot(name, world) {
       { crop: 'tomato', qty: 2, reward: 60, deadline: 48 },
     ];
     state.harvestedTotal = 12;
-    state.plantedTotal = 24;
+    state.plantedTotal = 19;
     state.seeds.radish = 6;
     state.seeds.lettuce = 4;
     state.seeds.carrot = 5;

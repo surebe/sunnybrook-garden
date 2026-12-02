@@ -4,7 +4,7 @@
 // calendar helpers; the beds themselves live in world.js.
 
 import {
-  BED_COLS, BED_ROWS, CROPS, CROP_ORDER, DAYS_PER_SEASON,
+  BED_POSITIONS, CROPS, CROP_ORDER, DAYS_PER_SEASON,
   GOAL_COINS, GOAL_DAY, SEASONS, START_COINS, CAN_CAPACITY, ENERGY_MAX,
 } from './config.js';
 
@@ -52,19 +52,17 @@ export function createGameState() {
     festivalWon: false,
     festivalShown: false,
     muted: false,
-    // Bed grid: BED_ROWS x BED_COLS, each plot { tilled, wet, crop, growth, weed, pest }.
+    panelOpen: false,
+    // The painted beds of the scene, each { tilled, wet, crop, growth, weed, pest }.
     beds: [],
   };
 }
 
 /** Fill a fresh state's beds with empty untilled plots. */
 export function initBeds(state) {
-  state.beds = [];
-  for (let row = 0; row < BED_ROWS; row += 1) {
-    for (let col = 0; col < BED_COLS; col += 1) {
-      state.beds.push({ row, col, tilled: false, wet: false, crop: null, growth: 0, weed: false, pest: false });
-    }
-  }
+  state.beds = BED_POSITIONS.map((pos, index) => ({
+    index, tilled: false, wet: false, crop: null, growth: 0, weed: false, pest: false,
+  }));
 }
 
 /** Total coins earned from selling, for the festival goal bar. */

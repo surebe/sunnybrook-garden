@@ -25,6 +25,6 @@ Six crops on different schedules — fast cheap radishes (2 days), lettuce, carr
 
 ## Play it
 
-Serve `game/` with any static server (for example `node serve.ts`, then open http://localhost:8080) — the game runs fully offline, no network requests. The gardener, beds, pond, greenhouse, scarecrow and young crops are painted sprites in one 3D style standing on a painted grass ground; the interface is drawn in code and all sound is synthesized with Web Audio.
+Serve `game/` with any static server (for example `node serve.ts`, then open http://localhost:8080) — the game runs fully offline, no network requests. The garden is one single painting: the beds, pond, greenhouse, scarecrow, fence and trees are all one painted scene, and the game is played on the painting itself — seven of its beds are real, clickable plots whose state (soil, sprouts, growing crops, ready glow) is overlaid on the painted bed, the gardener walks its path, and the seed shop / contracts / basket panel opens over the scene only when asked (I or the MENU chip). All sound is synthesized with Web Audio.
 
 Screenshots in `screenshots/` are real renders of the game in a browser: the Summer cover garden, Spring planting, the harvest market, and a rainy Autumn day.

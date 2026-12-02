@@ -5,7 +5,7 @@
 // planting the right crop at the right time.
 
 import {
-  BED_COLS, BED_ROWS, CROPS, DAYS_PER_SEASON, GOAL_DAY,
+  CROPS, DAYS_PER_SEASON, GOAL_DAY,
   PEST_CHANCE, RAIN_CHANCE, SEASONS, WEED_CHANCE, ENERGY_MAX, ENERGY_COSTS,
 } from './config.js';
 import {
@@ -38,10 +38,10 @@ export function createWorld(seed) {
   };
 }
 
-/** The bed at a grid position, or null outside the garden. */
-export function bedAt(state, row, col) {
-  if (row < 0 || row >= BED_ROWS || col < 0 || col >= BED_COLS) return null;
-  return state.beds[row * BED_COLS + col];
+/** The bed at a scene position index, or null outside the garden. */
+export function bedAt(state, index) {
+  if (index < 0 || index >= state.beds.length) return null;
+  return state.beds[index];
 }
 
 /** Growth stage 0..3 of a planted bed, from watered-day growth. */
